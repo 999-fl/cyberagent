@@ -33,7 +33,19 @@ object Agent {
    repeat(MAX_ROUNDS) { round ->
     val payload=JSONObject().put("model",model).put("messages",messages).apply { if (scopeHost.isNotBlank()) { put("tools",toolsJson()); put("tool_choice","auto") } }
     val request=Request.Builder().url(normalizeEndpoint(base)).addHeader("Authorization","Bearer $key").addHeader("Content-Type","application/json").post(payload.toString().toRequestBody("application/json".toMediaType())).build()
-    val response=client.newCall(request).execute().use { r -> if(!r.isSuccessful) return@withContext "API error ${r.code}: ${r.body?.string()?.take(1200)}" else JSONObject(r.body!!.string()) }
+    val response=client.newCall(request).execute().use { r ->
+     val body=r.body?.string().orEmpty()
+     if(r.isSuccessful) JSONObject(body)
+     else if(scopeHost.isNotBlank() && r.code == 400 && (body.contains("tool",true) || body.contains("function",true))) {
+      val fallbackPayload=JSONObject().put("model",model).put("messages",messages)
+      val fallbackRequest=Request.Builder().url(normalizeEndpoint(base)).addHeader("Authorization","Bearer $key").addHeader("Content-Type","application/json").post(fallbackPayload.toString().toRequestBody("application/json".toMediaType())).build()
+      client.newCall(fallbackRequest).execute().use { retry ->
+       val retryBody=retry.body?.string().orEmpty()
+       if(!retry.isSuccessful) return@withContext "API error ${retry.code}: ${retryBody.take(1200)}"
+       JSONObject(retryBody)
+      }
+     } else return@withContext "API error ${r.code}: ${body.take(1200)}"
+    }
     val choices=response.optJSONArray("choices")
     val msg=choices?.optJSONObject(0)?.optJSONObject("message")
       ?: return@withContext "Provider response did not contain choices[0].message. Check the provider model, endpoint and response format."
