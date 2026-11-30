@@ -320,7 +320,7 @@ fun CyberAgentApp() {
                     Text("Custom instructions affect future analyses.", style = MaterialTheme.typography.bodySmall)
                 } },
                 confirmButton = { TextButton(onClick = { try { KeyVault.save(context, apiKey); prefs.edit().putString("endpoint", endpoint.trim()).putString("model", model.trim()).putString("custom_instructions", customInstructions).putInt("directness", directness).apply(); append("AI settings saved."); settingsOpen = false } catch (e: Exception) { append("Settings save failed: ${e.message}") } }) { Text("Save") } },
-                dismissButton = { TextButton(onClick = { apiKey = ""; KeyVault.clear(context); append("Stored API key cleared.") }) { Text("Forget key") } }
+                dismissButton = { TextButton(onClick = { apiKey = ""; KeyVault.clear(context); providerTestResult = ""; append("Stored API key cleared."); settingsOpen = false }) { Text("Forget key") } }
             )
         }
     }
