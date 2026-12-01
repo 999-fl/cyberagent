@@ -94,7 +94,7 @@ fun CyberAgentApp() {
                     FilterChip(selected=selectedTab=="CVE", onClick={selectedTab="CVE"}, label={Text("CVE")})
                     FilterChip(selected=selectedTab=="AI", onClick={selectedTab="AI"}, label={Text("AI")})
                     FilterChip(selected=selectedTab=="Evidence", onClick={selectedTab="Evidence"}, label={Text("Evidence")})
-                    FilterChip(selected=selectedTab=="Sessions", onClick={selectedTab="Sessions"}, label={Text("Sessions")})
+                    FilterChip(selected=selectedTab=="Access", onClick={selectedTab="Access"}, label={Text("Access")})
                 }
                 androidx.compose.foundation.lazy.LazyColumn(
                     contentPadding = PaddingValues(16.dp),
@@ -364,7 +364,7 @@ fun CyberAgentApp() {
                             }
                         }
                     } }
-                    item { if (selectedTab == "Sessions") { SessionWorkspace { append(it) } } }
+                    item { if (selectedTab == "Access") { TargetAccessAssessment(target, busy, { busy = it }) { append(it) } } }
                     item { if (selectedTab == "Evidence") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
