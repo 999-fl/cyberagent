@@ -367,6 +367,46 @@ object NetTools {
    }
    output.toString()
   }
+  suspend fun wifiPortalAudit(context: Context):String = withContext(Dispatchers.IO) {
+   val out=StringBuilder("PUBLIC WI-FI / CAPTIVE PORTAL AUDIT\n")
+   val wm=context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+   val info=wm?.connectionInfo
+   val ssid=info?.ssid?.removePrefix("\"")?.removeSuffix("\"")?.takeIf { it!="<unknown ssid>" } ?: "(unavailable)"
+   out.append("Connected SSID: $ssid\n")
+   out.append("Signal: ${info?.rssi ?: "unavailable"} dBm; link speed: ${info?.linkSpeed ?: "unavailable"} Mbps\n")
+   val currentCaps=try { wm?.scanResults?.firstOrNull { it.BSSID==info?.bssid }?.capabilities.orEmpty() } catch(_:Exception){""}
+   val classification=when {
+    currentCaps.contains("WPA3",true) -> "WPA3 (scan metadata)"
+    currentCaps.contains("WPA2",true) -> "WPA2 (scan metadata)"
+    currentCaps.contains("WPA",true) -> "WPA family (scan metadata)"
+    currentCaps.contains("OWE",true) -> "OWE / Enhanced Open (scan metadata)"
+    currentCaps.isNotBlank() -> "Open or unknown security (scan metadata: $currentCaps)"
+    else -> "Security type unavailable; Android may restrict scan metadata"
+   }
+   out.append("Security classification: $classification\n")
+   if(currentCaps.isBlank() || (!currentCaps.contains("WPA",true) && !currentCaps.contains("OWE",true))) out.append("RISK: encryption not confirmed from available scan metadata; avoid sensitive activity on untrusted open hotspots.\n")
+   else if(currentCaps.contains("OWE",true)) out.append("NOTE: OWE encrypts the wireless link but is not identity-authenticated; verify the hotspot identity.\n")
+   else out.append("NOTE: encryption does not establish hotspot legitimacy or protect against compromised endpoints.\n")
+   val tests=listOf("http://connectivitycheck.gstatic.com/generate_204","http://neverssl.com/online")
+   for(test in tests) {
+    try {
+     val c=URL(test).openConnection() as HttpURLConnection
+     c.connectTimeout=5000;c.readTimeout=5000;c.instanceFollowRedirects=false;c.requestMethod="GET"
+     c.setRequestProperty("User-Agent","CyberAgent-WiFi-Audit/1.0")
+     val status=c.responseCode;val location=c.getHeaderField("Location")
+     out.append("Portal probe: $test | HTTP $status")
+     if(!location.isNullOrBlank()) out.append(" | redirect: $location")
+     out.append("\n")
+     if(status in 300..399 && !location.isNullOrBlank()) out.append("POSSIBLE CAPTIVE PORTAL: HTTP redirect observed. Review the sign-in page in a browser; do not enter credentials unless you trust the network operator.\n")
+     else if(status==204) out.append("Connectivity probe returned 204 (no portal redirect observed for this probe).\n")
+     else if(status in 200..299) out.append("Probe returned content; captive portal interception remains possible.\n")
+     c.disconnect()
+    } catch(e:Exception) { out.append("Probe inconclusive: ${e.javaClass.simpleName}: ${e.message}\n") }
+   }
+   out.append("Public Wi-Fi safety: use HTTPS, disable sharing, avoid installing certificates/apps offered by portal pages, do not reuse passwords, and disconnect when finished.\n")
+   out.append("This is a passive/low-impact diagnostic; it does not attempt authentication, bypass portals, or capture traffic.\n")
+   out.toString()
+  }
   suspend fun tls(host:String,port:Int=443):String = withContext(Dispatchers.IO) {
    val h=cleanHost(host)
    if(port !in 1..65535) return@withContext "TLS inspection failed: invalid port."
