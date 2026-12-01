@@ -331,8 +331,9 @@ fun CyberAgentApp() {
                             }
                         }
                     } }
-                    item { if (selectedTab == "AI") {
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    item { if (selectedTab == "Evidence") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) { Text("EVIDENCE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary); Text("Run history", style = MaterialTheme.typography.titleMedium) }
                             TextButton(onClick = { try { val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; cm.setPrimaryClip(android.content.ClipData.newPlainText("CyberAgent log", log)); append("Log copied to clipboard.") } catch (_: Exception) { append("Clipboard copy failed.") } }) { Icon(Icons.Default.Info, null); Text("Copy") }
                             TextButton(enabled = !busy, onClick = { log = "Log cleared." }) { Text("Clear") }
@@ -340,9 +341,10 @@ fun CyberAgentApp() {
                                 val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "CyberAgent evidence"); putExtra(Intent.EXTRA_TEXT, "CyberAgent evidence log\nTarget: $target\n\n$log\n\nAI ANALYSIS\n$aiOutput") }
                                 context.startActivity(Intent.createChooser(send, "Export evidence"))
                             }) { Text("Export") }
+                            }
+                            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) { Column(Modifier.padding(14.dp).heightIn(max = 500.dp).verticalScroll(rememberScrollState())) { Text("TARGET: $target\n\n$log\n\nAI ANALYSIS\n$aiOutput", style = MaterialTheme.typography.bodySmall, lineHeight = MaterialTheme.typography.bodySmall.lineHeight) } }
                         }
                     } }
-                    item { if (selectedTab == "Network") { Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) { Column(Modifier.padding(14.dp).heightIn(max = 300.dp).verticalScroll(rememberScrollState())) { Text(log, style = MaterialTheme.typography.bodySmall, lineHeight = MaterialTheme.typography.bodySmall.lineHeight) } } } }
                     item { if (selectedTab == "Network") { Text("CyberAgent • lightweight assessment tools", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                 }
             }
