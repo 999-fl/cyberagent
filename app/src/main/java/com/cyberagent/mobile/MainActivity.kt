@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +46,7 @@ fun CyberAgentApp() {
     var directness by remember { mutableIntStateOf(prefs.getInt("directness", 75).coerceIn(0, 100)) }
     var providerTestResult by remember { mutableStateOf("") }
     var target by remember { mutableStateOf("") }
+    var selectedTab by remember { mutableStateOf("Overview") }
     var prompt by remember { mutableStateOf("") }
     var validationPort by remember { mutableStateOf("443") }
     var cveInput by remember { mutableStateOf("") }
@@ -84,12 +86,20 @@ fun CyberAgentApp() {
             )
         }) { pad ->
             Column(Modifier.padding(pad).fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=8.dp, vertical=4.dp), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected=selectedTab=="Overview", onClick={selectedTab="Overview"}, label={Text("Overview")})
+                    FilterChip(selected=selectedTab=="Network", onClick={selectedTab="Network"}, label={Text("Network")})
+                    FilterChip(selected=selectedTab=="Lookup", onClick={selectedTab="Lookup"}, label={Text("Lookup")})
+                    FilterChip(selected=selectedTab=="CVE", onClick={selectedTab="CVE"}, label={Text("CVE")})
+                    FilterChip(selected=selectedTab=="AI", onClick={selectedTab="AI"}, label={Text("AI")})
+                    FilterChip(selected=selectedTab=="Evidence", onClick={selectedTab="Evidence"}, label={Text("Evidence")})
+                }
                 androidx.compose.foundation.lazy.LazyColumn(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    item {
+                    item { if (selectedTab == "Overview") {
                         Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Default.Info, null, tint = MaterialTheme.colorScheme.primary)
@@ -101,15 +111,15 @@ fun CyberAgentApp() {
                                 }
                             }
                         }
-                    }
-                    item {
+                    } }
+                    item { if (selectedTab == "Overview") {
                         Text("TARGET", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         OutlinedTextField(target, { target = it }, placeholder = { Text("Hostname or URL") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
-                    }
-                    item {
+                    } }
+                    item { if (selectedTab == "Overview") {
                         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("APK REVIEW", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary); Text("Inspect an Android APK permission inventory and metadata locally.", color = MaterialTheme.colorScheme.onSurfaceVariant); Button(onClick = { apkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Select APK to inspect") } } }
-                    }
-                    item {
+                    } }
+                    item { if (selectedTab == "Network") {
                         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("WI-FI INVENTORY", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -126,8 +136,8 @@ fun CyberAgentApp() {
                                 }, enabled=!busy, modifier=Modifier.fillMaxWidth()) { Text("Inspect local Wi-Fi") }
                             }
                         }
-                    }
-                    item {
+                    } }
+                    item { if (selectedTab == "Network") {
                         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("PUBLIC WI-FI / AUTH PORTALS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -138,8 +148,8 @@ fun CyberAgentApp() {
                                 }, enabled=!busy, modifier=Modifier.fillMaxWidth()) { Text("Audit hotspot / portal") }
                             }
                         }
-                    }
-                    item {
+                    } }
+                    item { if (selectedTab == "Network") {
                         Text("QUICK RECON", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -159,8 +169,8 @@ fun CyberAgentApp() {
                             }
                         }
                         }
-                    }
-                    item {
+                    } }
+                    item { if (selectedTab == "Network") {
                         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("NETWORK DISCOVERY", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -177,8 +187,8 @@ fun CyberAgentApp() {
                                 }
                             }
                         }
-                    }
-                    item {
+                    } }
+                    item { if (selectedTab == "Network") {
                         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("WEB FINDINGS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -195,8 +205,8 @@ fun CyberAgentApp() {
                                 }
                             }
                         }
-                    }
-                    item {
+                    } }
+                    item { if (selectedTab == "Network") {
                         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("TCP VALIDATION", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -212,8 +222,8 @@ fun CyberAgentApp() {
                                 }, enabled=!busy&&target.isNotBlank(), modifier=Modifier.fillMaxWidth()) { Text("Validate service") }
                             }
                         }
-                    }
-                    item {
+                    } }
+                    item { if (selectedTab == "Network") {
                         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("ACTIVE VALIDATION", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -247,8 +257,8 @@ fun CyberAgentApp() {
                                 }
                             }
                         }
-                    }
-                    item {
+                    } }
+                    item { if (selectedTab == "Network") {
                         Button(onClick = {
                             busy = true
                             scope.launch {
@@ -263,8 +273,8 @@ fun CyberAgentApp() {
                                 busy = false
                             }
                         }, enabled = !busy && target.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Run all reconnaissance") }
-                    }
-                    item {
+                    } }
+                    item { if (selectedTab == "Lookup") {
                         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("LOOKUP / ENRICHMENT", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -279,8 +289,8 @@ fun CyberAgentApp() {
                                 Button(onClick={busy=true;scope.launch{try{append(LookupTools.mac(lookupMac))}catch(e:Exception){append("MAC lookup error: "+e.message)}finally{busy=false}}},enabled=!busy&&lookupMac.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("MAC vendor lookup")}
                             }
                         }
-                    }
-                    item {
+                    } }
+                    item { if (selectedTab == "CVE") {
                         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("CVE TEST PLAN / PYTHON EXPORT", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -303,8 +313,8 @@ fun CyberAgentApp() {
                                 }, enabled=!busy && cveInput.isNotBlank(), modifier=Modifier.fillMaxWidth()) { Text("Fetch NVD advisory details") }
                             }
                         }
-                    }
-                    item {
+                    } }
+                    item { if (selectedTab == "AI") {
                         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("AI ANALYSIS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -320,8 +330,8 @@ fun CyberAgentApp() {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { TextButton(onClick = { try { val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; cm.setPrimaryClip(android.content.ClipData.newPlainText("CyberAgent AI analysis", aiOutput)) } catch (_: Exception) {} }) { Text("Copy AI") }; TextButton(onClick = { aiOutput = "AI findings will appear in this dedicated panel." }) { Text("Clear AI") } }
                             }
                         }
-                    }
-                    item {
+                    } }
+                    item { if (selectedTab == "AI") {
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) { Text("EVIDENCE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary); Text("Run history", style = MaterialTheme.typography.titleMedium) }
                             TextButton(onClick = { try { val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; cm.setPrimaryClip(android.content.ClipData.newPlainText("CyberAgent log", log)); append("Log copied to clipboard.") } catch (_: Exception) { append("Clipboard copy failed.") } }) { Icon(Icons.Default.Info, null); Text("Copy") }
@@ -331,9 +341,9 @@ fun CyberAgentApp() {
                                 context.startActivity(Intent.createChooser(send, "Export evidence"))
                             }) { Text("Export") }
                         }
-                    }
-                    item { Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) { Column(Modifier.padding(14.dp).heightIn(max = 300.dp).verticalScroll(rememberScrollState())) { Text(log, style = MaterialTheme.typography.bodySmall, lineHeight = MaterialTheme.typography.bodySmall.lineHeight) } } }
-                    item { Text("CyberAgent • lightweight assessment tools", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    } }
+                    item { if (selectedTab == "Network") { Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) { Column(Modifier.padding(14.dp).heightIn(max = 300.dp).verticalScroll(rememberScrollState())) { Text(log, style = MaterialTheme.typography.bodySmall, lineHeight = MaterialTheme.typography.bodySmall.lineHeight) } } } }
+                    item { if (selectedTab == "Network") { Text("CyberAgent • lightweight assessment tools", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                 }
             }
         }
