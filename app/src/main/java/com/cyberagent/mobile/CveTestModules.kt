@@ -9,7 +9,9 @@ object CveTestModules {
   CveVerificationModule("endpoint-discovery","Web endpoint discovery","Discovery","Enumerates common metadata and API paths; discovery alone is not a vulnerability verdict."),
   CveVerificationModule("php-wordpress","PHP / WordPress exposure checks","Web application","Checks common PHP and WordPress exposure indicators using GET requests."),
   CveVerificationModule("tls-review","TLS certificate and protocol review","Transport security","Inspects negotiated TLS protocol, certificate dates, identity and fingerprint."),
-  CveVerificationModule("web-review","HTTP security configuration review","Web configuration","Reviews response headers, cookies, redirects, forms and content metadata.")
+  CveVerificationModule("web-review","HTTP security configuration review","Web configuration","Reviews response headers, cookies, redirects, forms and content metadata."),
+  CveVerificationModule("dns-review","DNS resolution review","Network","Resolves target host and reports returned address records."),
+  CveVerificationModule("tcp-common","Common service reachability","Network","Checks reachability of a small predefined set of TCP service ports.")
  )
  suspend fun run(id:String,target:String):String {
   if(target.isBlank()) return "Module not run: target is empty."
@@ -19,6 +21,8 @@ object CveTestModules {
    "php-wordpress" -> NetTools.activePhpValidation(target)
    "tls-review" -> NetTools.tls(target)
    "web-review" -> NetTools.http(target)
+   "dns-review" -> NetTools.dns(target)
+   "tcp-common" -> NetTools.scan(target)
    else -> "Module not run: unknown module ID."
   }
  }
