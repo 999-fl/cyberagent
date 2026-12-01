@@ -292,61 +292,7 @@ fun CyberAgentApp() {
                             }
                         }
                     } }
-                    item { if (selectedTab == "CVE") {
-                        Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                            Card(shape=RoundedCornerShape(20.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
-                                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                                    Text("CVE TOOLKIT",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-                                    Text("Choose an implemented verification module and run it against the target. Module results are evidence from the selected check—not proof that an arbitrary CVE is exploitable.",color=MaterialTheme.colorScheme.onSurfaceVariant)
-                                    OutlinedTextField(cveInput,{cveInput=it},label={Text("CVE ID (optional)")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                                    OutlinedTextField(target,{target=it},label={Text("Target URL / hostname")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                                    Text("VERIFICATION MODULES",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
-                                    CveTestModules.modules.forEach { module ->
-                                        Card(shape=RoundedCornerShape(14.dp),border=if(selectedCveModule==module.id) androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.primary) else null,colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.background),modifier=Modifier.fillMaxWidth()) {
-                                            Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                                                Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                                                    RadioButton(selected=selectedCveModule==module.id,onClick={selectedCveModule=module.id})
-                                                    Text(module.name,style=MaterialTheme.typography.titleSmall)
-                                                }
-                                                Text(module.description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                                                Text("Type: "+module.category,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                        }
-                                    }
-                                    Button(onClick={
-                                        if(target.isBlank()) append("Test not run: enter the target.")
-                                        else {
-                                            val chosen=CveTestModules.modules.firstOrNull{it.id==selectedCveModule}
-                                            if(chosen==null) append("Test not run: selected module is unavailable.")
-                                            else {
-                                                busy=true
-                                                append("=== "+chosen.name+" started ===")
-                                                scope.launch {
-                                                    try {
-                                                        append(CveTestModules.run(chosen.id,target))
-                                                        append("=== "+chosen.name+" finished ===")
-                                                    } catch(e:Exception){ append("Module failed: "+e.message) }
-                                                    finally { busy=false }
-                                                }
-                                            }
-                                        }
-                                    },enabled=!busy&&target.isNotBlank(),modifier=Modifier.fillMaxWidth()) { Text(if(busy) "Test running…" else "Run selected test") }
-                                    OutlinedButton(onClick={
-                                        busy=true
-                                        scope.launch { try { append(CveLookup.lookup(cveInput)) } catch(e:Exception){append("NVD lookup failed: "+e.message)} finally{busy=false} }
-                                    },enabled=!busy&&cveInput.matches(Regex("(?i)CVE-\\d{4}-\\d{4,}")),modifier=Modifier.fillMaxWidth()) { Text("Fetch CVE advisory") }
-                                }
-                            }
-                            Card(shape=RoundedCornerShape(20.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
-                                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                                    Text("MODULE OUTPUT",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-                                    Text("Live results are recorded in Evidence and can be exported from that tab.",color=MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text("Target: "+target.ifBlank{"Not set"}+"\nSelected: "+(CveTestModules.modules.firstOrNull{it.id==selectedCveModule}?.name ?: "Unknown"),style=MaterialTheme.typography.bodyMedium)
-                                    TextButton(onClick={selectedTab="Evidence"}) { Text("Open Evidence log") }
-                                }
-                            }
-                        }
-                    } }
+                    item { if (selectedTab == "CVE") { CVESandbox(target=target, setTarget={target=it}, busy=busy, setBusy={busy=it}, appendEvidence={append(it)}, openEvidence={selectedTab="Evidence"}) } }
                     item { if (selectedTab == "AI") {
                         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
