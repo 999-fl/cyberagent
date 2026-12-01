@@ -47,6 +47,7 @@ fun CyberAgentApp() {
     var target by remember { mutableStateOf("") }
     var prompt by remember { mutableStateOf("") }
     var validationPort by remember { mutableStateOf("443") }
+    var cveInput by remember { mutableStateOf("") }
     var activeAuthorized by remember { mutableStateOf(false) }
     var credentialUsername by remember { mutableStateOf("") }
     var credentialPassword by remember { mutableStateOf("") }
@@ -258,6 +259,26 @@ fun CyberAgentApp() {
                                 busy = false
                             }
                         }, enabled = !busy && target.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Run all reconnaissance") }
+                    }
+                    item {
+                        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("CVE TEST PLAN / PYTHON EXPORT", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                Text("Create a CVE-specific evidence checklist and non-destructive Python starter. Review the vendor advisory before adapting the test.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                OutlinedTextField(cveInput, { cveInput=it }, label={Text("CVE ID (e.g. CVE-2024-1234)")}, singleLine=true, modifier=Modifier.fillMaxWidth())
+                                Button(onClick={
+                                    val result=CveTestPlan.build(cveInput,target)
+                                    append(result)
+                                    if(result.startsWith("CYBERAGENT CVE TEST PLAN")) {
+                                        try {
+                                            val cm=context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                            cm.setPrimaryClip(android.content.ClipData.newPlainText("CVE test plan and Python starter",result))
+                                            append("Plan and Python starter copied to clipboard for saving/sharing with Termux.")
+                                        } catch(_:Exception) { append("Clipboard export failed.") }
+                                    }
+                                }, enabled=!busy && target.isNotBlank() && cveInput.isNotBlank(), modifier=Modifier.fillMaxWidth()) { Text("Generate / copy Python starter") }
+                            }
+                        }
                     }
                     item {
                         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
