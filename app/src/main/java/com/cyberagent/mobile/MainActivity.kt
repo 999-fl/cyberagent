@@ -277,6 +277,10 @@ fun CyberAgentApp() {
                                         } catch(_:Exception) { append("Clipboard export failed.") }
                                     }
                                 }, enabled=!busy && target.isNotBlank() && cveInput.isNotBlank(), modifier=Modifier.fillMaxWidth()) { Text("Generate / copy Python starter") }
+                                OutlinedButton(onClick={
+                                    busy=true
+                                    scope.launch { try { append(CveLookup.lookup(cveInput)) } catch(e:Exception) { append("CVE advisory lookup failed: "+e.message) } finally { busy=false } }
+                                }, enabled=!busy && cveInput.isNotBlank(), modifier=Modifier.fillMaxWidth()) { Text("Fetch NVD advisory details") }
                             }
                         }
                     }
