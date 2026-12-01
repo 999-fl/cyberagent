@@ -48,6 +48,10 @@ fun CyberAgentApp() {
     var prompt by remember { mutableStateOf("") }
     var validationPort by remember { mutableStateOf("443") }
     var cveInput by remember { mutableStateOf("") }
+    var lookupPhone by remember { mutableStateOf("") }
+    var lookupEmail by remember { mutableStateOf("") }
+    var lookupIp by remember { mutableStateOf("") }
+    var lookupMac by remember { mutableStateOf("") }
     var activeAuthorized by remember { mutableStateOf(false) }
     var credentialUsername by remember { mutableStateOf("") }
     var credentialPassword by remember { mutableStateOf("") }
@@ -259,6 +263,22 @@ fun CyberAgentApp() {
                                 busy = false
                             }
                         }, enabled = !busy && target.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Run all reconnaissance") }
+                    }
+                    item {
+                        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("LOOKUP / ENRICHMENT", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                Text("Check basic metadata and public technical information. Lookups do not reveal private subscriber identities or precise device locations.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                OutlinedTextField(lookupPhone,{lookupPhone=it},label={Text("Phone number (international)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                                Button(onClick={append(LookupTools.phone(lookupPhone))},enabled=!busy&&lookupPhone.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("Check phone format")}
+                                OutlinedTextField(lookupEmail,{lookupEmail=it},label={Text("Email address")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                                Button(onClick={busy=true;scope.launch{try{append(LookupTools.email(lookupEmail))}catch(e:Exception){append("Email lookup error: "+e.message)}finally{busy=false}}},enabled=!busy&&lookupEmail.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("Check email domain / DNS")}
+                                OutlinedTextField(lookupIp,{lookupIp=it},label={Text("IP address")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                                Button(onClick={busy=true;scope.launch{try{append(LookupTools.ip(lookupIp))}catch(e:Exception){append("IP lookup error: "+e.message)}finally{busy=false}}},enabled=!busy&&lookupIp.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("IP geolocation / ISP lookup")}
+                                OutlinedTextField(lookupMac,{lookupMac=it},label={Text("MAC address")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                                Button(onClick={busy=true;scope.launch{try{append(LookupTools.mac(lookupMac))}catch(e:Exception){append("MAC lookup error: "+e.message)}finally{busy=false}}},enabled=!busy&&lookupMac.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("MAC vendor lookup")}
+                            }
+                        }
                     }
                     item {
                         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
