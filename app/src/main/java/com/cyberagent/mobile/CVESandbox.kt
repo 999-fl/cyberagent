@@ -13,7 +13,7 @@ fun CVESandbox(target:String,setTarget:(String)->Unit,busy:Boolean,setBusy:(Bool
  val scope=rememberCoroutineScope()
  var cveId by remember { mutableStateOf("") }
  var selected by remember { mutableStateOf(CveTestModules.modules.map { it.id }.toSet()) }
- var output by remember { mutableStateOf("Sandbox output will appear here.") }
+ var output by remember { mutableStateOf("Sandbox output will appear here.") }\n var customPath by remember { mutableStateOf("/") }\n var customMarker by remember { mutableStateOf("") }\n var customHeader by remember { mutableStateOf("") }\n var customHeaderValue by remember { mutableStateOf("") }
  Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
   Card(shape=RoundedCornerShape(20.dp)) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
    Text("CVE // TEST SANDBOX",style=MaterialTheme.typography.titleLarge)
