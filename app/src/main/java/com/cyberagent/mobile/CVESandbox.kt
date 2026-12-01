@@ -13,54 +13,26 @@ fun CVESandbox(target:String,setTarget:(String)->Unit,busy:Boolean,setBusy:(Bool
  val scope=rememberCoroutineScope()
  var cveId by remember { mutableStateOf("") }
  var selected by remember { mutableStateOf(CveTestModules.modules.map { it.id }.toSet()) }
- var output by remember { mutableStateOf("Sandbox output will appear here.") }\n var customPath by remember { mutableStateOf("/") }\n var customMarker by remember { mutableStateOf("") }\n var customHeader by remember { mutableStateOf("") }\n var customHeaderValue by remember { mutableStateOf("") }
+ var output by remember { mutableStateOf("Sandbox output will appear here.") }
+ var moduleTitle by remember { mutableStateOf("Custom CVE validation") }
+ var moduleJson by remember { mutableStateOf("""{"checks":[{"path":"/","marker":""}]}""") }
  Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-  Card(shape=RoundedCornerShape(20.dp)) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+  Card(shape=RoundedCornerShape(20.dp)){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
    Text("CVE // TEST SANDBOX",style=MaterialTheme.typography.titleLarge)
-   Text("Dedicated assessment workspace. Select checks, execute low-impact verification, review each result and export the report to Evidence.",style=MaterialTheme.typography.bodySmall)
+   Text("Select built-in checks or define custom read-only CVE verification.",style=MaterialTheme.typography.bodySmall)
    OutlinedTextField(target,setTarget,label={Text("In-scope target")},singleLine=true,modifier=Modifier.fillMaxWidth())
-   OutlinedTextField(cveId,{cveId=it.uppercase().take(32)},label={Text("CVE ID (optional)")},placeholder={Text("CVE-YYYY-NNNN")},singleLine=true,modifier=Modifier.fillMaxWidth())
-   Text("TEST MODULES",style=MaterialTheme.typography.labelLarge)
-   CveTestModules.modules.forEach { m ->
-    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-     Checkbox(checked=m.id in selected,onCheckedChange={ checked -> selected=if(checked) selected+m.id else selected-m.id })
-     Column(Modifier.weight(1f)) { Text(m.name,style=MaterialTheme.typography.titleSmall); Text(m.description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-    }
-   }
-   Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()) {
-    Button(enabled=!busy&&target.isNotBlank()&&selected.isNotEmpty(),onClick={
-     setBusy(true);output="Running selected checks…"
-     scope.launch {
-      val report=StringBuilder("CVE SANDBOX REPORT\nTarget: "+target+"\nModules: "+selected.size+"\n")
-      try {
-       CveTestModules.modules.filter{it.id in selected}.forEach { module ->
-        report.append("\n\n=== ").append(module.name).append(" ===\n")
-        output=report.toString()+"\nRunning: "+module.name
-        try { report.append(CveTestModules.run(module.id,target)) } catch(e:Exception){ report.append("Module error: ").append(e.message) }
-       }
-       if(cveId.matches(Regex("(?i)CVE-\\d{4}-\\d{4,}"))) {
-        report.append("\n\n=== ADVISORY LOOKUP ===\n")
-        try { report.append(CveLookup.lookup(cveId)) } catch(e:Exception){report.append("Lookup error: ").append(e.message)}
-       }
-      } finally {
-       report.append("\n\nEND REPORT")
-       output=report.toString(); appendEvidence(output); setBusy(false)
-      }
-     }
-    },modifier=Modifier.weight(1f)){Text(if(busy)"Running…" else "Run selected suite")}
-    OutlinedButton(enabled=!busy&&cveId.matches(Regex("(?i)CVE-\\d{4}-\\d{4,}")),onClick={
-     setBusy(true);scope.launch { try { output=CveLookup.lookup(cveId);appendEvidence(output) } catch(e:Exception){output="CVE lookup failed: "+e.message} finally{setBusy(false)} }
-    },modifier=Modifier.weight(1f)){Text("Lookup CVE")}
-   }
-  } }
-  Card(shape=RoundedCornerShape(20.dp)) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-   Text("SANDBOX OUTPUT",style=MaterialTheme.typography.labelLarge)
-   Text(output,style=MaterialTheme.typography.bodySmall)
-   Button(enabled=output!="Sandbox output will appear here."&&!busy,onClick={appendEvidence(output);openEvidence()},modifier=Modifier.fillMaxWidth()){Text("Save / view Evidence")}
-  } }
-  Card(shape=RoundedCornerShape(20.dp)) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-   Text("BOUNDARY & LIMITATIONS",style=MaterialTheme.typography.labelLarge)
-   Text("This is an app-level assessment workspace, not an OS-level isolation sandbox. Checks currently use the existing low-impact verification modules; it does not execute exploit payloads, destructive actions, or establish remote shells. Findings are evidence-based and should be validated against engagement scope.",style=MaterialTheme.typography.bodySmall)
-  } }
+   OutlinedTextField(cveId,{cveId=it.uppercase().take(32)},label={Text("CVE ID (optional)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+   CveTestModules.modules.forEach{m->Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Checkbox(m.id in selected,{v->selected=if(v)selected+m.id else selected-m.id});Column(Modifier.weight(1f)){Text(m.name);Text(m.description,style=MaterialTheme.typography.bodySmall)}}}
+   Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(enabled=!busy&&target.isNotBlank()&&selected.isNotEmpty(),onClick={setBusy(true);scope.launch{val r=StringBuilder("CVE REPORT\nTarget: $target\n");try{CveTestModules.modules.filter{it.id in selected}.forEach{m->r.append("\n=== ${m.name} ===\n");try{r.append(CveTestModules.run(m.id,target))}catch(e:Exception){r.append(e.message)}};if(cveId.matches(Regex("(?i)CVE-\\d{4}-\\d{4,}")))r.append("\n\n").append(CveLookup.lookup(cveId))}finally{output=r.toString();appendEvidence(output);setBusy(false)}}},modifier=Modifier.weight(1f)){Text("Run suite")}
+    OutlinedButton(enabled=!busy&&cveId.matches(Regex("(?i)CVE-\\d{4}-\\d{4,}")),onClick={setBusy(true);scope.launch{try{output=CveLookup.lookup(cveId);appendEvidence(output)}finally{setBusy(false)}}}){Text("Lookup CVE")}}
+  }}
+  Card(shape=RoundedCornerShape(20.dp)){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+   Text("CUSTOM MODULE BUILDER",style=MaterialTheme.typography.titleMedium)
+   Text("JSON definition: checks with path, optional marker, expectedStatus, header and headerValue. Up to 20 read-only GET checks.",style=MaterialTheme.typography.bodySmall)
+   OutlinedTextField(moduleTitle,{moduleTitle=it},label={Text("Module name")},modifier=Modifier.fillMaxWidth())
+   OutlinedTextField(moduleJson,{moduleJson=it},label={Text("JSON module")},modifier=Modifier.fillMaxWidth(),minLines=5)
+   Button(enabled=!busy&&target.isNotBlank(),onClick={setBusy(true);scope.launch{try{output=CustomCveModuleEngine.run(target,moduleTitle,moduleJson);appendEvidence(output)}finally{setBusy(false)}}},modifier=Modifier.fillMaxWidth()){Text("Run custom module")}
+  }}
+  Card(shape=RoundedCornerShape(20.dp)){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("OUTPUT");Text(output,style=MaterialTheme.typography.bodySmall);Button(enabled=!busy&&output!="Sandbox output will appear here.",onClick={appendEvidence(output);openEvidence()}){Text("Save / view evidence")}}}
  }
 }
