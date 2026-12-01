@@ -123,6 +123,18 @@ fun CyberAgentApp() {
                         }
                     }
                     item {
+                        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("PUBLIC WI-FI / AUTH PORTALS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                Text("Classify available hotspot security and detect common captive-portal redirects. Does not log in, bypass access controls or capture traffic.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Button(onClick = {
+                                    busy=true
+                                    scope.launch { try { append(NetTools.wifiPortalAudit(context)) } catch(e:Exception){ append("Wi-Fi portal audit failed: ${e.message}") } finally { busy=false } }
+                                }, enabled=!busy, modifier=Modifier.fillMaxWidth()) { Text("Audit hotspot / portal") }
+                            }
+                        }
+                    }
+                    item {
                         Text("QUICK RECON", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
