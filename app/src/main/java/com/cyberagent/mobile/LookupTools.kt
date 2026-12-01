@@ -67,10 +67,10 @@ object LookupTools {
     appendLine("EMAIL DOMAIN ENRICHMENT")
     appendLine("Input format: valid")
     appendLine("Domain: $domain")
-    appendLine("A records:\\n$a")
-    appendLine("AAAA records:\\n$aaaa")
-    appendLine("MX records:\\n$mx")
-    appendLine("TXT records (may include SPF/verification):\\n$txt")
+    appendLine("A records:\n$a")
+    appendLine("AAAA records:\n$aaaa")
+    appendLine("MX records:\n$mx")
+    appendLine("TXT records (may include SPF/verification):\n$txt")
     appendLine("This checks public domain DNS only; it does not verify mailbox existence or identify the owner.")
    }
   } catch(e:Exception){ "Email domain check failed: ${e.message}. Mailbox existence is not established." }
@@ -81,7 +81,7 @@ object LookupTools {
   if(!mac.matches(Regex("^([0-9A-F]{2}:){5}[0-9A-F]{2}$"))) return@withContext "Invalid MAC address. Expected AA:BB:CC:DD:EE:FF."
   try {
    val req=Request.Builder().url("https://api.macvendors.com/$mac").build()
-   client.newCall(req).execute().use{r-> val body=r.body?.string().orEmpty(); if(r.isSuccessful) "MAC OUI vendor: $body\\nMAC: $mac\\nVendor lookup is not a location lookup; randomized MACs and shared prefixes can make results misleading." else "Vendor lookup HTTP ${r.code}: ${body.take(250)}"}
+   client.newCall(req).execute().use{r-> val body=r.body?.string().orEmpty(); if(r.isSuccessful) "MAC OUI vendor: $body\nMAC: $mac\nVendor lookup is not a location lookup; randomized MACs and shared prefixes can make results misleading." else "Vendor lookup HTTP ${r.code}: ${body.take(250)}"}
   }catch(e:Exception){"MAC vendor lookup failed: ${e.message}"}
  }
 
@@ -89,6 +89,6 @@ object LookupTools {
   val value=raw.trim()
   val digits=value.replace(Regex("[^0-9+]"),"")
   if(digits.length<7||digits.length>16||digits.count{it=='+'}>1||digits.indexOf('+')>0) return "Phone format check: invalid or incomplete. Enter international format, e.g. +447700900123."
-  return "Phone format check\\nInput: $value\\nNormalized characters: $digits\\nFormat appears plausible. Carrier/line metadata requires a specialist service and is not subscriber identity or location; this check does not verify ownership."
+  return "Phone format check\nInput: $value\nNormalized characters: $digits\nFormat appears plausible. Carrier/line metadata requires a specialist service and is not subscriber identity or location; this check does not verify ownership."
  }
 }
