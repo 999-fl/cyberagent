@@ -29,7 +29,11 @@ object CustomCveModuleEngine {
     val status=c.responseCode;val stream=if(status>=400)c.errorStream else c.inputStream
     val body=try{stream?.bufferedReader()?.use{it.readText().take(32000)}?: ""}catch(_:Exception){""}
     val marker=o.optString("marker");val match=marker.isNotBlank()&&body.contains(marker,true);val expected=o.optInt("expectedStatus",-1)
-    report.append("\nCheck ${n+1}: ${o.getString("path")}\nHTTP: $status\nExpected status: ${if(expected<0)"any" else expected} (${expected<0||status==expected})\nMarker: ${if(marker.isBlank())"not configured" else match}\nExcerpt: ${body.take(1000)}\nVerdict: condition matched (manual validation required) / inconclusive\n")
+    val statusOk=expected<0||status==expected
+    val markerOk=marker.isBlank()||match
+    val configured=marker.isNotBlank()||expected>=0
+    val verdict=if(statusOk&&markerOk&&configured) "MATCH: configured response conditions satisfied (manual validation required)" else if(!statusOk||!markerOk) "NOT MATCHED: configured conditions failed" else "INCONCLUSIVE: no response condition configured"
+    report.append("\nCheck ${n+1}: ${o.getString("path")}\nHTTP: $status\nExpected status: ${if(expected<0)"any" else expected} (match: $statusOk)\nMarker: ${if(marker.isBlank())"not configured" else if(match)"matched" else "not matched"}\nExcerpt: ${body.take(1000)}\nVerdict: $verdict\n")
    }catch(e:Exception){report.append("\nCheck ${n+1} error: ${e.javaClass.simpleName}: ${e.message}\n")}finally{c?.disconnect()}
   }
   report.append("\nGET-only, redirects disabled. A matched condition is not proof of exploitability.");report.toString()
