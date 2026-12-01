@@ -29,6 +29,12 @@ fun CVESandbox(target:String,setTarget:(String)->Unit,busy:Boolean,setBusy:(Bool
   Card(shape=RoundedCornerShape(20.dp)){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
    Text("CUSTOM MODULE BUILDER",style=MaterialTheme.typography.titleMedium)
    Text("JSON definition: checks with path, optional marker, expectedStatus, header and headerValue. Up to 20 read-only GET checks.",style=MaterialTheme.typography.bodySmall)
+   Text("MODULE LIBRARY",style=MaterialTheme.typography.labelLarge)
+   CveModuleLibrary.entries.forEach { entry ->
+    OutlinedButton(onClick={moduleTitle=entry.title;moduleJson=entry.json},modifier=Modifier.fillMaxWidth()) {
+     Column { Text(entry.title);Text(entry.description,style=MaterialTheme.typography.bodySmall) }
+    }
+   }
    OutlinedTextField(moduleTitle,{moduleTitle=it},label={Text("Module name")},modifier=Modifier.fillMaxWidth())
    OutlinedTextField(moduleJson,{moduleJson=it},label={Text("JSON module")},modifier=Modifier.fillMaxWidth(),minLines=5)
    Button(enabled=!busy&&target.isNotBlank(),onClick={setBusy(true);scope.launch{try{output=CustomCveModuleEngine.run(target,moduleTitle,moduleJson);appendEvidence(output)}finally{setBusy(false)}}},modifier=Modifier.fillMaxWidth()){Text("Run custom module")}
