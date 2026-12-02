@@ -18,15 +18,15 @@
 - Added subnet tests for /24, /25, /26, /30, oversized networks, and invalid
   prefixes; Android CI runs `testDebugUnitTest` before APK packaging.
 - Verification: fourteen focused subnet/inventory/BLE-model tests pass with
-  Kotlin/JUnit. Android build verification for the BLE branch is pending; the
-  inventory base was verified by the run below.
-  GitHub Actions run
-  [46857861790](https://github.com/999-fl/cyberagent/actions/runs/46857861790)
-  succeeded at the inventory branch head, running
+  Kotlin/JUnit. GitHub Actions run
+  [46859444486](https://github.com/999-fl/cyberagent/actions/runs/46859444486)
+  succeeded at the BLE feature commit, running
   `testDebugUnitTest assembleDebug`. Its `CyberAgent-debug-apk` artifact
-  contains a validated `app-debug.apk` (10,891,096 bytes; expires 2026-12-16).
-  Local Gradle verification remains unavailable because the environment cannot
-  resolve the Android Gradle Plugin and lacks SDK 35.
+  contains a validated `app-debug.apk` (10,907,700 bytes; expires 2026-12-16).
+  CI verifies compilation and tests, not BLE radio behavior; physical-device
+  BLE testing remains outstanding. Local Gradle verification remains
+  unavailable because the environment cannot resolve the Android Gradle
+  Plugin and lacks SDK 35.
 
 ## Backlog
 
@@ -40,7 +40,7 @@
    timeout, malformed-response, and failure handling.
 5. Add BLE hardware/UI tests and investigate external BLE adapter support.
 6. Add broader automated UI and feature tests; verify a release-signed APK.
-   Debug APK artifact generation is verified by run 46857861790.
+   Debug APK artifact generation is verified by run 46859444486.
 
 The application remains an early-stage workspace; passing the current subnet
 tests is not evidence that these backlog items or the complete product
