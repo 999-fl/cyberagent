@@ -78,7 +78,9 @@ object WifiDeviceAudit {
             val web = host.openPorts.firstOrNull { it == 80 || it == 443 || it == 8080 || it == 8443 || it == 8000 }
             if (web != null) {
                 val scheme = if (web == 443 || web == 8443) "https" else "http"
-                out.append("Web interface: ").append(inspectWeb("http".replace("http", scheme) + "://${host.ip}:$web/")).append("\n")
+                val base = "$scheme://${host.ip}:$web"
+                out.append("Web interface: ").append(inspectWeb("$base/")).append("\n")
+                out.append(cameraInfoEndpointChecks(base)).append("\n")
             }
         }
         out.append("Assessment limits: port reachability and an RTSP OPTIONS response do not prove video access or a vulnerability. No credentials were guessed, no stream was opened, and no camera controls or configuration were changed.\n")
@@ -143,6 +145,48 @@ object WifiDeviceAudit {
             c.disconnect()
             "HTTP $status; Server=${server.ifBlank { "not disclosed" }}; Title=${title.ifBlank { "not disclosed" }}; Auth challenge=${if (auth.isBlank()) "not observed" else auth.take(100)}"
         } catch (e: Exception) { "HTTP check inconclusive: ${e.javaClass.simpleName}" }
+    }
+
+    private fun cameraInfoEndpointChecks(base: String): String {
+        val paths = listOf(
+            "/ISAPI/System/deviceInfo" to "Hikvision device information",
+            "/cgi-bin/magicBox.cgi?action=getSystemInfo" to "Dahua device information",
+            "/onvif/device_service" to "ONVIF service"
+        )
+        val out = StringBuilder("Read-only camera endpoint checks:\\n")
+        for ((path, label) in paths) {
+            try {
+                val c = URL(base + path).openConnection() as HttpURLConnection
+                c.connectTimeout = 1800
+                c.readTimeout = 1800
+                c.instanceFollowRedirects = false
+                c.requestMethod = "GET"
+                c.setRequestProperty("User-Agent", "CyberAgent-Camera-Audit/1.0")
+                val status = c.responseCode
+                val auth = c.getHeaderField("WWW-Authenticate").orEmpty()
+                val contentType = c.contentType.orEmpty()
+                val body = try {
+                    val stream = if (status >= 400) c.errorStream else c.inputStream
+                    stream?.bufferedReader()?.use { it.readText().take(6000) }.orEmpty()
+                } catch (_: Exception) { "" }
+                val lower = body.lowercase()
+                val deviceData = lower.contains("deviceinfo") || lower.contains("devicename") ||
+                    lower.contains("serialnumber") || lower.contains("manufacturer") ||
+                    lower.contains("modelname") || lower.contains("systeminfo")
+                val verdict = when {
+                    status == 200 && auth.isBlank() && deviceData -> "POTENTIAL UNAUTHENTICATED DEVICE-INFO EXPOSURE"
+                    status == 401 || status == 403 || auth.isNotBlank() -> "AUTHENTICATION / ACCESS CONTROL PRESENT"
+                    status == 404 -> "NOT EXPOSED AT THIS PATH"
+                    status == 200 -> "HTTP 200; sensitive device data not confirmed"
+                    else -> "HTTP $status; inconclusive"
+                }
+                out.append("$label | $path | $verdict | content-type=${contentType.ifBlank { "unknown" }}\\n")
+                c.disconnect()
+            } catch (e: Exception) {
+                out.append("$label | $path | INCONCLUSIVE (${e.javaClass.simpleName})\\n")
+            }
+        }
+        return out.toString()
     }
 
     private fun rtspOptions(ip: String, port: Int): String {
