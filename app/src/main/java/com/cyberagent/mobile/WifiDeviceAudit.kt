@@ -14,6 +14,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -50,12 +52,14 @@ object WifiDeviceAudit {
         if (count > 1022) error("Subnet is larger than /22. Narrow the network before scanning.")
         val arp = readArpTable()
         coroutineScope {
-            (1L until count).map { offset ->
-                val candidate = network.toLong() + offset
-                val hostIp = intToIp(candidate.toInt())
-                if (hostIp == local) return@map null
-                async(Dispatchers.IO) { inspectHost(hostIp, arp[hostIp]) }
-            }.awaitAll().filterNotNull().filter { it.openPorts.isNotEmpty() || it.name != it.ip }
+            val semaphore = Semaphore(32)
+            (1L until count).map { offset -> intToIp((network.toLong() + offset).toInt()) }
+                .filter { it != local }
+                .map { hostIp ->
+                    async(Dispatchers.IO) {
+                        semaphore.withPermit { inspectHost(hostIp, arp[hostIp]) }
+                    }
+                }.awaitAll().filter { it.openPorts.isNotEmpty() || it.name != it.ip }
         }
     }
 
