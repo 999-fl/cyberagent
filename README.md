@@ -47,3 +47,23 @@ and [LinkAddress](https://developer.android.com/reference/android/net/LinkAddres
 The app does not require root. Wi-Fi scan results, MAC addresses, and some
 network metadata may be unavailable on modern Android versions or device
 hardware.
+
+## Bluetooth LE discovery
+
+The Sessions workspace can run a user-initiated, foreground BLE advertisement
+scan for up to 10 seconds. It only listens for advertisements; it does not
+connect, pair, or send data to discovered devices. Results (advertised name,
+Bluetooth address, RSSI, and observation time) remain in the current screen
+session and are not persisted or copied into assessment evidence automatically.
+An address or advertised name is not authenticated device identity; devices
+may use randomized addresses, omit names, or change identifiers, and RSSI is
+not a reliable distance measurement.
+
+Android 12 and later require the Nearby devices scan/connect permissions.
+Android 8 through 11 require foreground location permission to scan, although
+the app does not store or infer location; location services may also need to be
+enabled for scan results. Android may filter some beacon
+advertisements because the scan permission is declared with
+`neverForLocation`. Bluetooth LE hardware is optional; missing hardware,
+disabled Bluetooth, and permission errors are reported in the UI. External
+USB Bluetooth adapters and Termux BLE integrations are not currently supported.

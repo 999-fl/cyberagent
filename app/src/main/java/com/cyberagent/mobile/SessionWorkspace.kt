@@ -1,7 +1,10 @@
 package com.cyberagent.mobile
 
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -13,14 +16,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 
 @Composable
 fun SessionWorkspace(onEvidence: (String) -> Unit) {
     val context = LocalContext.current
     val inventoryStore = remember(context) { DeviceInventoryStore(context) }
+    val bleController = remember(context) { BleDiscoveryController(context.applicationContext) }
     var inventory by remember { mutableStateOf(emptyList<InventoryDevice>()) }
     var inventoryError by remember { mutableStateOf("") }
+    var bleDevices by remember { mutableStateOf(emptyList<BleDeviceObservation>()) }
+    var bleScanning by remember { mutableStateOf(false) }
+    var bleStatus by remember { mutableStateOf("BLE scan has not started.") }
     var rootUri by remember { mutableStateOf<Uri?>(null) }
     var currentUri by remember { mutableStateOf<Uri?>(null) }
     var preview by remember { mutableStateOf("") }
@@ -34,6 +42,51 @@ fun SessionWorkspace(onEvidence: (String) -> Unit) {
         }
     }
     LaunchedEffect(inventoryStore) { refreshInventory() }
+    fun startBleScan() {
+        bleDevices = emptyList()
+        try {
+            bleController.start(
+                onObservation = { address, name, rssi, observedAt ->
+                    bleDevices = BleDiscoveryResults.merge(bleDevices, address, name, rssi, observedAt)
+                },
+                onFailure = { message ->
+                    bleScanning = false
+                    bleStatus = message
+                },
+                onComplete = {
+                    bleScanning = false
+                    bleStatus = "BLE scan completed."
+                }
+            )
+            bleScanning = true
+            bleStatus = "Scanning nearby BLE advertisements (maximum 10 seconds)..."
+        } catch (e: SecurityException) {
+            bleScanning = false
+            bleStatus = "BLE permission denied: ${e.message ?: "access denied"}"
+        } catch (e: IllegalStateException) {
+            bleScanning = false
+            bleStatus = "BLE scan could not start: ${e.message ?: e.javaClass.simpleName}"
+        } catch (e: IllegalArgumentException) {
+            bleScanning = false
+            bleStatus = "BLE scan could not start: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+    val blePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val missing = requiredBlePermissions().filter { results[it] != true }
+        if (missing.isEmpty()) startBleScan()
+        else {
+            bleScanning = false
+            bleStatus = "BLE scan needs these Android permissions: ${missing.joinToString()}"
+        }
+    }
+    DisposableEffect(bleController) {
+        onDispose {
+            val stopError = bleController.stop()
+            if (stopError != null) Log.e("CyberAgentBLE", stopError)
+        }
+    }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) {}
@@ -93,6 +146,65 @@ fun SessionWorkspace(onEvidence: (String) -> Unit) {
                                     Text(
                                         "IP first observed: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(device.firstSeenAt))}\n" +
                                             "IP last observed: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(device.lastSeenAt))}",
+                                        style=MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Card(shape=RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("BLUETOOTH LE DISCOVERY", style=MaterialTheme.typography.titleMedium)
+                Text(
+                    "Passively observe nearby BLE advertisements only. CyberAgent does not connect, pair, or send data to discovered devices; results remain on this screen and are not saved.",
+                    style=MaterialTheme.typography.bodySmall
+                )
+                Text(bleStatus, style=MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            val missing = requiredBlePermissions().filter {
+                                ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+                            }
+                            if (missing.isEmpty()) startBleScan()
+                            else blePermissionLauncher.launch(missing.toTypedArray())
+                        },
+                        enabled = !bleScanning,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Scan nearby") }
+                    OutlinedButton(
+                        onClick = {
+                            val stopError = bleController.stop()
+                            bleScanning = false
+                            bleStatus = stopError ?: "BLE scan stopped."
+                        },
+                        enabled = bleScanning,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Stop scan") }
+                }
+                Text(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                        "Android 12+ requires Nearby devices permission. Older Android versions require foreground location permission and may require location services to be on. Some beacon advertisements may be filtered by Android."
+                    else
+                        "Android requires foreground location permission for BLE scans on this version; location services may need to be on. Location is not stored or inferred.",
+                    style=MaterialTheme.typography.bodySmall
+                )
+                if (bleDevices.isEmpty()) {
+                    Text("No BLE advertisements observed in this scan.", style=MaterialTheme.typography.bodySmall)
+                } else {
+                    Text("${bleDevices.size} BLE device(s) observed", style=MaterialTheme.typography.labelMedium)
+                    LazyColumn(modifier=Modifier.heightIn(max=300.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                        items(bleDevices, key={it.address}) { device ->
+                            Card(shape=RoundedCornerShape(14.dp), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.background)) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                                    Text(device.name ?: "Unnamed BLE device", style=MaterialTheme.typography.titleSmall)
+                                    Text("Address: ${device.address}", style=MaterialTheme.typography.bodySmall)
+                                    Text("Signal: ${device.rssi} dBm", style=MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        "Last observed: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(device.lastSeenAt))}",
                                         style=MaterialTheme.typography.labelSmall
                                     )
                                 }
