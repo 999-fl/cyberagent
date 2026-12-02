@@ -3,6 +3,8 @@ package com.cyberagent.mobile
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
+import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -13,6 +15,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.net.InetAddress
+import java.net.Inet4Address
 import java.net.HttpURLConnection
 import java.net.Socket
 import java.net.URL
@@ -335,18 +338,28 @@ object NetTools {
     output.append("Status: no active Wi-Fi or cellular transport\n")
    }
    val wm=context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-   val info=wm?.connectionInfo
+   val info=wifiInfo(context,caps)
    if(info!=null) {
     val ssid=info.ssid?.removePrefix("\"")?.removeSuffix("\"")?.takeIf { it != "<unknown ssid>" } ?: "(hidden or permission restricted)"
     val bssid=info.bssid?.takeIf { it != "02:00:00:00:00:00" } ?: "(permission restricted)"
     output.append("SSID: $ssid\n")
     output.append("BSSID: $bssid\n")
     output.append("Link: ${info.linkSpeed} Mbps, RSSI ${info.rssi} dBm, frequency ${info.frequency} MHz\n")
-    output.append("Local IP: ${intIp(info.ipAddress)}\n")
-    val dhcp=wm.dhcpInfo
-    output.append("Gateway: ${intIp(dhcp.gateway)}\n")
-    output.append("Subnet: ${intIp(dhcp.netmask)}\n")
-    output.append("DNS: ${intIp(dhcp.dns1)}, ${intIp(dhcp.dns2)}\n")
+   } else if(caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true) {
+    output.append("Wi-Fi identity details unavailable; Android may restrict SSID/BSSID access.\n")
+   }
+   val properties=active?.let { cm?.getLinkProperties(it) }
+   if(caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true && properties!=null) {
+    val ipv4=properties.linkAddresses.firstOrNull { it.address is Inet4Address }
+    if(ipv4!=null) {
+     output.append("Local IP: ${ipv4.address.hostAddress}\n")
+     output.append("IPv4 prefix: /${ipv4.prefixLength}\n")
+    } else output.append("Local IPv4: unavailable on the active Wi-Fi link.\n")
+    val gateway=properties.routes.firstOrNull { it.destination.prefixLength==0 && it.gateway is Inet4Address }?.gateway?.hostAddress
+    output.append("Gateway: ${gateway ?: "(not reported)"}\n")
+    output.append("DNS: ${properties.dnsServers.joinToString { it.hostAddress }.ifBlank { "(not reported)" }}\n")
+   } else if(caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true) {
+    output.append("Wi-Fi link properties unavailable; local IPv4, gateway, subnet and DNS were not reported.\n")
    }
    val visible=try { wm?.scanResults?.sortedByDescending { it.level }?.take(25) } catch (_:Exception){ null }
    if(visible.isNullOrEmpty()) {
@@ -370,7 +383,9 @@ object NetTools {
   suspend fun wifiPortalAudit(context: Context):String = withContext(Dispatchers.IO) {
    val out=StringBuilder("PUBLIC WI-FI / CAPTIVE PORTAL AUDIT\n")
    val wm=context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-   val info=wm?.connectionInfo
+   val cm=context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+   val active=cm?.activeNetwork
+   val info=wifiInfo(context,active?.let { cm.getNetworkCapabilities(it) })
    val ssid=info?.ssid?.removePrefix("\"")?.removeSuffix("\"")?.takeIf { it!="<unknown ssid>" } ?: "(unavailable)"
    out.append("Connected SSID: $ssid\n")
    out.append("Signal: ${info?.rssi ?: "unavailable"} dBm; link speed: ${info?.linkSpeed ?: "unavailable"} Mbps\n")
@@ -471,12 +486,18 @@ object NetTools {
     out.toString()
   }
   suspend fun discoverSubnet(context:Context):String=coroutineScope {
-   val wm=context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-   val info=wm?.connectionInfo
-   val ip=info?.ipAddress ?: 0
-   if(ip==0) return@coroutineScope "Subnet discovery unavailable: no Wi-Fi IPv4 address."
-   val subnet=LocalIpv4Subnet.from(ip,wm?.dhcpInfo?.netmask ?: 0)
-    ?: return@coroutineScope "Subnet discovery unavailable: Android did not provide a valid contiguous IPv4 subnet mask."
+   val cm=context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    ?: return@coroutineScope "Subnet discovery unavailable: Android connectivity service is unavailable."
+   val active=cm.activeNetwork
+    ?: return@coroutineScope "Subnet discovery unavailable: there is no active network."
+   val capabilities=cm.getNetworkCapabilities(active)
+   if(capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)!=true) {
+    return@coroutineScope "Subnet discovery unavailable: the active network is not Wi-Fi."
+   }
+   val linkAddress=cm.getLinkProperties(active)?.linkAddresses?.firstOrNull { it.address is Inet4Address }
+    ?: return@coroutineScope "Subnet discovery unavailable: the active Wi-Fi link has no IPv4 address."
+   val subnet=LocalIpv4Subnet.from(linkAddress.address.address,linkAddress.prefixLength)
+    ?: return@coroutineScope "Subnet discovery unavailable: Android provided an invalid IPv4 link address or prefix."
    val hosts=subnet.discoveryHosts()
     ?: return@coroutineScope "Subnet discovery is limited to subnets with at most 254 usable IPv4 addresses; connected network is /${subnet.prefixLength}."
    if(hosts.isEmpty()) return@coroutineScope "Subnet discovery unavailable: connected subnet has no other usable host addresses."
@@ -501,6 +522,12 @@ object NetTools {
    if(results.isEmpty()) out.append("No responsive hosts found on TCP 22, 80 or 443.") else results.forEach { out.append("$it\n") }
    out.toString()
   }
+  @Suppress("DEPRECATION")
+  private fun wifiInfo(context:Context,capabilities:NetworkCapabilities?):WifiInfo? {
+   if(capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)!=true) return null
+   if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.S) return capabilities.transportInfo as? WifiInfo
+   return (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)?.connectionInfo
+  }
   suspend fun endpointDiscovery(raw:String):String=withContext(Dispatchers.IO) {
    var base=if(raw.startsWith("http://")||raw.startsWith("https://")) raw.trimEnd('/') else "https://$raw"
    val urlBase=try { URL(base).let { URL(it.protocol,it.host,it.port.takeIf { p -> p!=-1 } ?: -1,"/").toString().trimEnd('/') } } catch(_:Exception){ base }
@@ -524,10 +551,6 @@ object NetTools {
     } catch(e:Exception) { out.append("ERR  $path  ${e.message}\n") }
    }
    out.toString()
-  }
-  private fun intIp(value:Int):String {
-   if(value==0) return "(none)"
-   return "${value and 0xff}.${value shr 8 and 0xff}.${value shr 16 and 0xff}.${value shr 24 and 0xff}"
   }
   private fun knownService(port:Int):String=ports.firstOrNull{it.first==port}?.let{ " (${it.second})" } ?: ""
   private fun routeIp(hex:String):String {

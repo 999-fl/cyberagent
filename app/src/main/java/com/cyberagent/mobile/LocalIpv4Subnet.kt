@@ -7,8 +7,11 @@ internal data class LocalIpv4Subnet private constructor(
     private val broadcast: Long,
     private val localAddress: Long
 ) {
+    val usableHostCount: Long
+        get() = broadcast - network - 1
+
     fun discoveryHosts(maxHosts: Int = 254): List<String>? {
-        val hostCount = broadcast - network - 1
+        val hostCount = usableHostCount
         if (hostCount < 1) return emptyList()
         if (hostCount > maxHosts) return null
 
@@ -18,13 +21,15 @@ internal data class LocalIpv4Subnet private constructor(
     }
 
     companion object {
-        fun from(address: Int, netmask: Int): LocalIpv4Subnet? {
-            val ip = Integer.reverseBytes(address).toLong() and 0xffffffffL
-            val mask = Integer.reverseBytes(netmask).toLong() and 0xffffffffL
-            val hostMask = mask.inv() and 0xffffffffL
-            if ((hostMask and (hostMask + 1)) != 0L) return null
+        fun from(address: ByteArray, prefixLength: Int): LocalIpv4Subnet? {
+            if (address.size != 4 || prefixLength !in 0..32) return null
 
-            val prefixLength = java.lang.Long.bitCount(mask)
+            val ip = address.fold(0L) { result, octet ->
+                (result shl 8) or (octet.toLong() and 0xffL)
+            }
+            val mask = if (prefixLength == 0) 0L
+                else (0xffffffffL shl (32 - prefixLength)) and 0xffffffffL
+            val hostMask = mask.inv() and 0xffffffffL
             val network = ip and mask
             val broadcast = network or hostMask
             return LocalIpv4Subnet(
