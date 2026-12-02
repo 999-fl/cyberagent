@@ -2,6 +2,11 @@
 
 ## Latest verified change
 
+- Added an on-device persistent inventory updated by local subnet discovery.
+  It stores observed IP/subnet, reachable TCP ports, first/last-seen times, and
+  MAC addresses only from complete Android neighbor entries; unsupported
+  hostname/type/manufacturer data remains explicitly unidentified.
+- Added inventory merge, serialization, validation, and schema tests.
 - Fixed local Wi-Fi discovery to use the active network's `LinkProperties`
   IPv4 address and prefix, exclude the phone and network/broadcast addresses,
   and refuse subnets with more than 254 usable addresses.
@@ -9,17 +14,17 @@
   Android 12+ Wi-Fi identity uses `NetworkCapabilities` transport information.
 - Added subnet tests for /24, /25, /26, /30, oversized networks, and invalid
   prefixes; Android CI runs `testDebugUnitTest` before APK packaging.
-- Verification: all six subnet tests pass with Kotlin/JUnit. GitHub Actions
-  run [46855752194](https://github.com/999-fl/cyberagent/actions/runs/46855752194)
-  succeeded at commit `22807faf9fd7bffb0b3dce51b774b5476fc542a1`, running
-  `testDebugUnitTest assembleDebug`. Its `CyberAgent-debug-apk` artifact was
-  downloaded and verified as an APK; it expires 2026-12-16. The local
-  environment still cannot resolve the Android Gradle Plugin and lacks SDK
-  35, so the complete build was verified on GitHub's runner instead.
+- Verification: ten focused subnet/inventory tests pass with Kotlin/JUnit.
+  The subnet-only code was built and packaged by GitHub Actions run
+  [46856261280](https://github.com/999-fl/cyberagent/actions/runs/46856261280);
+  this run predates the inventory feature, so Android build verification for
+  the inventory branch is pending. The local environment cannot resolve the
+  Android Gradle Plugin and lacks SDK 35.
 
 ## Backlog
 
-1. Persist discovered hosts and assessment evidence as a device inventory.
+1. Enrich inventory with verifiable hostnames, manufacturers, and device
+   categories where Android or network evidence supports them.
 2. Add explicit assessment targets and authorization records linked to scans.
 3. Import vulnerability definitions and correlate advisories with observed
    service/version evidence; distinguish candidate matches from validated

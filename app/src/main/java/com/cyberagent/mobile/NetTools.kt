@@ -14,6 +14,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.io.IOException
 import java.net.InetAddress
 import java.net.Inet4Address
 import java.net.HttpURLConnection
@@ -465,16 +466,20 @@ object NetTools {
    return digest.joinToString("") { "%02X".format(it) }
   }
   private fun Collection<List<*>>.flattenStrings():String=flatMap { it.drop(1) }.map { it.toString() }.distinct().joinToString(", ")
+  private data class ArpNeighbor(val ipAddress:String,val macAddress:String,val flags:String)
+  private fun arpNeighbors():List<ArpNeighbor> {
+   val arp=File("/proc/net/arp").takeIf { it.exists() }?.readText().orEmpty()
+   return arp.lines().drop(1).mapNotNull { line ->
+    val fields=line.trim().split(Regex("\\s+"))
+    if(fields.size<6 || fields[0]=="IP address") return@mapNotNull null
+    val flags=fields[2].removePrefix("0x").removePrefix("0X").toIntOrNull(16) ?: return@mapNotNull null
+    if((flags and 0x2)!=0 && fields[3]!="00:00:00:00:00:00") ArpNeighbor(fields[0],fields[3],fields[2])
+    else null
+   }
+  }
   suspend fun arpAndRoutes():String = withContext(Dispatchers.IO) {
     val out=StringBuilder("Local kernel network table:\n")
-    val arp=File("/proc/net/arp").takeIf { it.exists() }?.readText().orEmpty()
-    val entries=arp.lines().drop(1).mapNotNull { line ->
-     val fields=line.trim().split(Regex("\\s+"))
-     if(fields.size>=6 && fields[0]!="IP address") {
-      val ip=fields[0]; val mac=fields[3]; val flags=fields[2]
-      if(mac!="00:00:00:00:00:00") "$ip  $mac  flags=$flags" else null
-     } else null
-    }
+    val entries=arpNeighbors().map { "${it.ipAddress}  ${it.macAddress}  flags=${it.flags}" }
     out.append("ARP/neighbor entries:\n")
     if(entries.isEmpty()) out.append("(none exposed by Android kernel)\n") else entries.forEach { out.append("$it\n") }
     val routes=File("/proc/net/route").takeIf { it.exists() }?.readText().orEmpty()
@@ -502,24 +507,50 @@ object NetTools {
     ?: return@coroutineScope "Subnet discovery is limited to subnets with at most 254 usable IPv4 addresses; connected network is /${subnet.prefixLength}."
    if(hosts.isEmpty()) return@coroutineScope "Subnet discovery unavailable: connected subnet has no other usable host addresses."
    val semaphore=Semaphore(32)
+   val portsToProbe=listOf(80,443,22)
    val results=hosts.map { host ->
     async(Dispatchers.IO) {
      ensureActive()
-     for(port in listOf(80,443,22)) {
+     val openPorts=mutableListOf<Int>()
+     for(port in portsToProbe) {
       val found=semaphore.withPermit {
        try {
         Socket().use { socket -> socket.tcpNoDelay=true; socket.connect(java.net.InetSocketAddress(host,port),220); port }
        } catch (_:Exception) { null }
       }
-      if(found!=null) {
-       return@async "$host  OPEN $found${knownService(found)}"
-      }
+      if(found!=null) openPorts.add(found)
      }
-     null
+     if(openPorts.isEmpty()) null else SubnetHostObservation(host,openPorts)
     }
    }.awaitAll().filterNotNull()
-   val out=StringBuilder("Subnet discovery on ${subnet.networkAddress}/${subnet.prefixLength}:\n")
-   if(results.isEmpty()) out.append("No responsive hosts found on TCP 22, 80 or 443.") else results.forEach { out.append("$it\n") }
+   val subnetCidr="${subnet.networkAddress}/${subnet.prefixLength}"
+   var arpError:String?=null
+   val arpMacs=try {
+    withContext(Dispatchers.IO) { arpNeighbors().associate { it.ipAddress to it.macAddress } }
+   } catch(e:IOException) {
+    arpError=e.message ?: "neighbor table could not be read"
+    emptyMap()
+   } catch(e:SecurityException) {
+    arpError=e.message ?: "neighbor table access was denied"
+    emptyMap()
+   }
+   val observations=results.map { it.copy(macAddress=arpMacs[it.ipAddress]) }
+   val inventoryMessage=try {
+    withContext(Dispatchers.IO) { DeviceInventoryStore(context).recordScan(subnetCidr,observations) }
+    "Inventory updated with ${observations.size} responsive host(s)."
+   } catch(e:Exception) {
+    "Inventory save failed: ${e.message ?: e.javaClass.simpleName}"
+   }
+   val out=StringBuilder("Subnet discovery on $subnetCidr:\n")
+   if(observations.isEmpty()) out.append("No responsive hosts found on TCP 22, 80 or 443.\n")
+   else observations.forEach { device ->
+    val services=device.openPorts.joinToString { "$it${knownService(it)}" }
+    out.append("${device.ipAddress}  OPEN $services")
+    device.macAddress?.let { out.append("  MAC $it") }
+    out.append('\n')
+   }
+   arpError?.let { out.append("MAC enrichment unavailable: $it\n") }
+   out.append("$inventoryMessage\n")
    out.toString()
   }
   @Suppress("DEPRECATION")
