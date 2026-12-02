@@ -16,7 +16,22 @@ class LocalIpv4SubnetTest {
         assertEquals("10.0.0.65", hosts?.first())
         assertEquals("10.0.0.126", hosts?.last())
         assertEquals(false, hosts?.contains("10.0.0.64"))
+        assertEquals(false, hosts?.contains("10.0.0.127"))
         assertEquals(false, hosts?.contains("10.0.0.77"))
+    }
+
+    @Test
+    fun discoversExpectedPeersOnStandard24Subnet() {
+        val subnet = LocalIpv4Subnet.from(ip("192.168.1.20"), ip("255.255.255.0"))
+
+        assertEquals("192.168.1.0", subnet?.networkAddress)
+        val hosts = subnet?.discoveryHosts()
+        assertEquals(253, hosts?.size)
+        assertEquals("192.168.1.1", hosts?.first())
+        assertEquals("192.168.1.254", hosts?.last())
+        assertEquals(false, hosts?.contains("192.168.1.0"))
+        assertEquals(false, hosts?.contains("192.168.1.255"))
+        assertEquals(false, hosts?.contains("192.168.1.20"))
     }
 
     @Test
