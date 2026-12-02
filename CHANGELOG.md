@@ -5,6 +5,7 @@
 - Added subnet tests for /24, /25, /26, /30, oversized networks, and address exclusions; run them in Android CI before packaging the debug APK.
 - Added a persistent local device inventory with evidence-backed ports/MACs, first/last-seen times, and explicit unknown identity fields.
 - Added bounded foreground BLE advertisement discovery with runtime permission handling and session-only results.
+- Added a tag-triggered signed-release workflow with APK signature verification and GitHub Release publication.
 - Added project build, network-discovery, and development-status documentation.
 
 ## 0.2-alpha — 2026-11-22

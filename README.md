@@ -21,6 +21,27 @@ gradle testDebugUnitTest assembleDebug
 GitHub Actions runs the unit tests and creates a debug APK artifact for pushes
 to `main`, pull requests targeting `main`, and manual workflow dispatches.
 
+## Signed releases
+
+Pushing a `v*` tag runs `.github/workflows/android-release.yml`, tests the
+project, builds a release APK, verifies its APK signature, uploads a retained
+workflow artifact, and attaches the APK to a GitHub Release. Before creating a
+tag, configure these repository Actions secrets with an owner-generated
+release keystore and credentials:
+
+- `ANDROID_KEYSTORE_BASE64`: Base64-encoded keystore file.
+- `ANDROID_KEYSTORE_PASSWORD`: Keystore password.
+- `ANDROID_KEY_ALIAS`: Signing key alias.
+- `ANDROID_KEY_PASSWORD`: Signing key password.
+
+The workflow fails explicitly if any secret is missing, if release signing is
+incomplete, or if APK signature verification fails. The keystore is decoded
+only into the ephemeral runner's temporary directory; credentials are read
+from the environment and must not be committed. The release version name comes
+from the tag, and version code comes from the workflow run number. No signing
+key is included in this repository. Protect the `v*` tag pattern with a
+repository ruleset so only release maintainers can trigger publication.
+
 ## Network discovery limits
 
 Subnet discovery reads the active Wi-Fi link's IPv4 address and prefix from

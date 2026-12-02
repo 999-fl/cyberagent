@@ -10,6 +10,10 @@
 - Added user-initiated BLE advertisement discovery with Android-version-aware
   permissions, a 10-second scan bound, in-session deduplication, and surfaced
   hardware/scanner errors. BLE observations are not persisted.
+- Added a tag-triggered release pipeline that requires owner-configured signing
+  secrets, verifies tagged commits are on `main`, checks the APK signature,
+  and publishes the signed APK as an artifact and GitHub Release asset. The
+  release workflow has not yet been run; no signed release is claimed.
 - Fixed local Wi-Fi discovery to use the active network's `LinkProperties`
   IPv4 address and prefix, exclude the phone and network/broadcast addresses,
   and refuse subnets with more than 254 usable addresses.
@@ -39,7 +43,8 @@
 4. Expand AI analysis into separate evidence-based reports and test provider
    timeout, malformed-response, and failure handling.
 5. Add BLE hardware/UI tests and investigate external BLE adapter support.
-6. Add broader automated UI and feature tests; verify a release-signed APK.
+6. Add broader automated UI and feature tests; run the signed-release workflow
+   after owner-configured signing secrets and a protected `v*` tag are available.
    Debug APK artifact generation is verified by run 46859444486.
 
 The application remains an early-stage workspace; passing the current subnet
