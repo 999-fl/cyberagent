@@ -475,27 +475,29 @@ object NetTools {
    val info=wm?.connectionInfo
    val ip=info?.ipAddress ?: 0
    if(ip==0) return@coroutineScope "Subnet discovery unavailable: no Wi-Fi IPv4 address."
-   val b1=ip and 0xff; val b2=ip shr 8 and 0xff; val b3=ip shr 16 and 0xff
-   val prefix24="$b1.$b2.$b3"
+   val subnet=LocalIpv4Subnet.from(ip,wm?.dhcpInfo?.netmask ?: 0)
+    ?: return@coroutineScope "Subnet discovery unavailable: Android did not provide a valid contiguous IPv4 subnet mask."
+   val hosts=subnet.discoveryHosts()
+    ?: return@coroutineScope "Subnet discovery is limited to subnets with at most 254 usable IPv4 addresses; connected network is /${subnet.prefixLength}."
+   if(hosts.isEmpty()) return@coroutineScope "Subnet discovery unavailable: connected subnet has no other usable host addresses."
    val semaphore=Semaphore(32)
-   val localHost=ip and 0xff
-   val results=(1..254).filter { it != localHost }.map { host ->
+   val results=hosts.map { host ->
     async(Dispatchers.IO) {
      ensureActive()
      for(port in listOf(80,443,22)) {
       val found=semaphore.withPermit {
        try {
-        Socket().use { socket -> socket.tcpNoDelay=true; socket.connect(java.net.InetSocketAddress("$prefix24.$host",port),220); port }
+        Socket().use { socket -> socket.tcpNoDelay=true; socket.connect(java.net.InetSocketAddress(host,port),220); port }
        } catch (_:Exception) { null }
       }
       if(found!=null) {
-       return@async "$prefix24.$host  OPEN $found${knownService(found)}"
+       return@async "$host  OPEN $found${knownService(found)}"
       }
      }
      null
     }
    }.awaitAll().filterNotNull()
-   val out=StringBuilder("Subnet discovery on $prefix24.0/24:\n")
+   val out=StringBuilder("Subnet discovery on ${subnet.networkAddress}/${subnet.prefixLength}:\n")
    if(results.isEmpty()) out.append("No responsive hosts found on TCP 22, 80 or 443.") else results.forEach { out.append("$it\n") }
    out.toString()
   }

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- Corrected Wi-Fi subnet discovery to honor the connected network's actual IPv4 mask, skip unusable/local addresses, and report when a subnet exceeds the bounded discovery size.
+- Added subnet calculation unit tests and run them in Android CI before packaging the debug APK.
+- Added project build, network-discovery, and development-status documentation.
+
 ## 0.2-alpha — 2026-11-22
 - Added bounded autonomous tool-calling loop for compatible chat-completion APIs.
 - Registered DNS, TCP connect scan, and HTTP(S) inspection tools.
