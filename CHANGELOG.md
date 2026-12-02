@@ -3,6 +3,7 @@
 ## Unreleased
 - Corrected Wi-Fi subnet discovery to use Android link properties, skip unusable/local addresses, and report when a subnet exceeds the bounded discovery size.
 - Added subnet tests for /24, /25, /26, /30, oversized networks, and address exclusions; run them in Android CI before packaging the debug APK.
+- Added a persistent local device inventory with evidence-backed ports/MACs, first/last-seen times, and explicit unknown identity fields.
 - Added project build, network-discovery, and development-status documentation.
 
 ## 0.2-alpha — 2026-11-22

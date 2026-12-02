@@ -18,10 +18,22 @@ import androidx.documentfile.provider.DocumentFile
 @Composable
 fun SessionWorkspace(onEvidence: (String) -> Unit) {
     val context = LocalContext.current
+    val inventoryStore = remember(context) { DeviceInventoryStore(context) }
+    var inventory by remember { mutableStateOf(emptyList<InventoryDevice>()) }
+    var inventoryError by remember { mutableStateOf("") }
     var rootUri by remember { mutableStateOf<Uri?>(null) }
     var currentUri by remember { mutableStateOf<Uri?>(null) }
     var preview by remember { mutableStateOf("") }
     var command by remember { mutableStateOf("") }
+    fun refreshInventory() {
+        try {
+            inventory = inventoryStore.load()
+            inventoryError = ""
+        } catch (e: Exception) {
+            inventoryError = "Inventory load failed: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+    LaunchedEffect(inventoryStore) { refreshInventory() }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) {}
@@ -31,6 +43,65 @@ fun SessionWorkspace(onEvidence: (String) -> Unit) {
     }
     val dir = currentUri?.let { DocumentFile.fromTreeUri(context, it) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(shape=RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("DEVICE INVENTORY", style=MaterialTheme.typography.titleMedium)
+                Text(
+                    "Persisted observations from local subnet discovery. Device type, hostname, and manufacturer are not inferred.",
+                    style=MaterialTheme.typography.bodySmall
+                )
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick={refreshInventory()}, modifier=Modifier.weight(1f)) { Text("Refresh") }
+                    OutlinedButton(
+                        onClick={
+                            try {
+                                inventoryStore.clear()
+                                inventory = emptyList()
+                                inventoryError = ""
+                                onEvidence("Local device inventory cleared.")
+                            } catch (e: Exception) {
+                                inventoryError = "Inventory clear failed: ${e.message ?: e.javaClass.simpleName}"
+                            }
+                        },
+                        enabled=inventory.isNotEmpty() || inventoryError.isNotBlank(),
+                        modifier=Modifier.weight(1f)
+                    ) { Text("Clear inventory") }
+                }
+                if(inventoryError.isNotBlank()) Text(inventoryError, color=MaterialTheme.colorScheme.error)
+                if(inventory.isEmpty()) {
+                    Text("No responsive hosts recorded. Run Discover hosts from the Network tab.", style=MaterialTheme.typography.bodySmall)
+                } else {
+                    Text("${inventory.size} recorded device(s)", style=MaterialTheme.typography.labelMedium)
+                    LazyColumn(modifier=Modifier.heightIn(max=320.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                        items(inventory, key={it.ipAddress}) { device ->
+                            Card(shape=RoundedCornerShape(14.dp), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.background)) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                                    Text(device.ipAddress, style=MaterialTheme.typography.titleSmall)
+                                    Text("Subnet: ${device.subnetCidr}", style=MaterialTheme.typography.bodySmall)
+                                    val macText = when {
+                                        device.macAddress == null -> "MAC: unavailable from Android neighbor data"
+                                        device.macLastSeenAt == null -> "MAC: ${device.macAddress} (observation time unavailable)"
+                                        else -> {
+                                            val observed = java.text.DateFormat.getDateTimeInstance()
+                                                .format(java.util.Date(device.macLastSeenAt))
+                                            "MAC: ${device.macAddress} (last observed $observed)"
+                                        }
+                                    }
+                                    Text(macText, style=MaterialTheme.typography.bodySmall)
+                                    Text("Reachable TCP ports: ${device.openPorts.joinToString()}", style=MaterialTheme.typography.bodySmall)
+                                    Text("Hostname / type / manufacturer: not identified", style=MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        "IP first observed: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(device.firstSeenAt))}\n" +
+                                            "IP last observed: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(device.lastSeenAt))}",
+                                        style=MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Card(shape=RoundedCornerShape(20.dp)) { Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("LOCAL FILE WORKSPACE", style=MaterialTheme.typography.titleMedium)
             Text("Browse a folder you select using Android's document picker. Access is limited to granted folder permissions.", style=MaterialTheme.typography.bodySmall)

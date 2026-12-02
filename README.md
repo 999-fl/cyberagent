@@ -4,6 +4,11 @@ CyberAgent is an Android assessment workspace for network diagnostics, evidence
 collection, CVE advisory lookups, APK metadata inspection, and configurable AI
 analysis. It is intended for systems you are authorized to assess.
 
+Local subnet discoveries are stored in a private on-device inventory with IP,
+subnet, reachable TCP ports, observation times, and MAC addresses only when
+Android exposes a complete neighbor entry. Hostnames, device types, and
+manufacturers are shown as unidentified rather than guessed.
+
 ## Build
 
 The project uses Gradle 8.9, Android Gradle Plugin 8.7.3, Kotlin 2.0.21, JDK
