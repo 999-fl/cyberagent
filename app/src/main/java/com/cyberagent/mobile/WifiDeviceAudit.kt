@@ -72,6 +72,27 @@ object WifiDeviceAudit {
         out.append("Fingerprint: ${host.fingerprint}\n")
         out.append("Reachable ports: ${host.openPorts.joinToString().ifBlank { "none" }}\n")
         out.append("Camera likelihood: ${if (host.cameraLikely) "CAMERA-LIKE DEVICE" else "NOT IDENTIFIED AS A CAMERA"}\n")
+        out.append("SERVICE EXPOSURE REVIEW:\\n")
+        val riskChecks = listOf(
+            23 to "Telnet exposed: legacy cleartext remote administration; disable if not required.",
+            21 to "FTP exposed: legacy file transfer may be unencrypted; prefer SFTP/FTPS.",
+            445 to "SMB exposed: verify sharing permissions, patch level and firewall scope.",
+            139 to "NetBIOS exposed: review legacy Windows file-sharing exposure.",
+            3389 to "RDP exposed: restrict to trusted management hosts and require strong authentication.",
+            5900 to "VNC exposed: verify encryption and authentication; restrict network access.",
+            80 to "HTTP management interface: credentials/session data may lack transport encryption.",
+            1900 to "UPnP/SSDP service indicator: review whether UPnP is needed and disable WAN exposure.",
+            22 to "SSH exposed: verify key-based authentication and restrict source addresses.",
+            631 to "IPP printing exposed: review printer access controls and firmware.",
+            9100 to "Raw printer port exposed: restrict printing to trusted clients."
+        )
+        var anyRisk = false
+        for ((port, message) in riskChecks) if (host.openPorts.contains(port)) {
+            out.append("REVIEW: $message\\n")
+            anyRisk = true
+        }
+        if (!anyRisk) out.append("No common high-risk service port identified by this limited scan.\\n")
+        out.append("These are exposure indicators, not confirmed vulnerabilities. Service reachability alone does not prove exploitability.\\n")
         if (host.cameraLikely) {
             out.append("RTSP service: ")
             val rtspPort = host.openPorts.firstOrNull { it == 554 || it == 8554 }
