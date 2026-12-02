@@ -9,9 +9,12 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-fun CVESandbox(target:String,setTarget:(String)->Unit,busy:Boolean,setBusy:(Boolean)->Unit,appendEvidence:(String)->Unit,openEvidence:()->Unit) {
+fun CVESandbox(target:String,setTarget:(String)->Unit,assessmentSummary:String,busy:Boolean,setBusy:(Boolean)->Unit,appendEvidence:(String)->Unit,openEvidence:()->Unit) {
  val scope=rememberCoroutineScope()
  var cveId by remember { mutableStateOf("") }
+ var fingerprint by remember { mutableStateOf("") }
+ var candidates by remember { mutableStateOf(emptyList<CveCandidate>()) }
+ var selectedCandidate by remember { mutableStateOf<CveCandidate?>(null) }
  var selected by remember { mutableStateOf(CveTestModules.modules.map { it.id }.toSet()) }
  var output by remember { mutableStateOf("Sandbox output will appear here.") }
  var importedModuleId by remember { mutableStateOf("") }
@@ -22,7 +25,23 @@ fun CVESandbox(target:String,setTarget:(String)->Unit,busy:Boolean,setBusy:(Bool
    Text("CVE // TEST SANDBOX",style=MaterialTheme.typography.titleLarge)
    Text("Select built-in checks or define custom read-only CVE verification.",style=MaterialTheme.typography.bodySmall)
    OutlinedTextField(target,setTarget,label={Text("In-scope target")},singleLine=true,modifier=Modifier.fillMaxWidth())
-   Button(enabled=!busy&&target.isNotBlank(),onClick={setBusy(true);scope.launch{try{output=TargetFingerprintEngine.run(target);appendEvidence(output)}finally{setBusy(false)}}},modifier=Modifier.fillMaxWidth()){Text("Fingerprint target")}
+   Button(enabled=!busy&&target.isNotBlank(),onClick={setBusy(true);scope.launch{try{fingerprint=TargetFingerprintEngine.run(target);output=fingerprint;appendEvidence(fingerprint)}finally{setBusy(false)}}},modifier=Modifier.fillMaxWidth()){Text("Fingerprint target")}
+   Button(enabled=!busy&&target.isNotBlank(),onClick={setBusy(true);scope.launch{try{
+    if(fingerprint.isBlank()) fingerprint=TargetFingerprintEngine.run(target)
+    val findings=fingerprint+"\n"+assessmentSummary
+    candidates=CveCorrelationEngine.discover(findings,assessmentSummary)
+    selectedCandidate=CveCorrelationEngine.selectBest(candidates,findings)
+    output=if(selectedCandidate==null) "No product-matched CVEs found. Improve fingerprinting or supply more assessment detail." else "BEST MATCH: ${selectedCandidate!!.id}\nCVSS: ${selectedCandidate!!.score} ${selectedCandidate!!.severity}\n${selectedCandidate!!.description}\nMatch: ${selectedCandidate!!.matchReason}\n\nReview applicability before testing."
+    appendEvidence(output)
+   }finally{setBusy(false)}}},modifier=Modifier.fillMaxWidth()){Text("Auto-find & select CVE")}
+   selectedCandidate?.let { c -> Card { Column(Modifier.padding(12.dp)) {
+    Text("AUTO-SELECTED: ${c.id}",style=MaterialTheme.typography.titleMedium)
+    Text("CVSS ${c.score} • ${c.severity}")
+    Text(c.description,style=MaterialTheme.typography.bodySmall)
+    Text("Match: ${c.matchReason}",style=MaterialTheme.typography.bodySmall)
+    Button(enabled=!busy&&target.isNotBlank()&&c.id=="CVE-2026-125812",onClick={setBusy(true);scope.launch{try{output=WpRocketCve2026125812.run(target);appendEvidence(output)}finally{setBusy(false)}}}){Text("Run matching CVE assessment")}
+   } } }
+   candidates.drop(1).take(9).forEach { c -> Text("${c.id} • CVSS ${c.score} • ${c.severity}",style=MaterialTheme.typography.bodySmall) }
    OutlinedTextField(cveId,{cveId=it.uppercase().take(32)},label={Text("CVE ID (optional)")},singleLine=true,modifier=Modifier.fillMaxWidth())
    Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()) {
     OutlinedButton(enabled=!busy&&cveId.equals("CVE-2026-125812",true),onClick={
