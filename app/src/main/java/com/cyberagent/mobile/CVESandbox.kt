@@ -14,6 +14,7 @@ fun CVESandbox(target:String,setTarget:(String)->Unit,busy:Boolean,setBusy:(Bool
  var cveId by remember { mutableStateOf("") }
  var selected by remember { mutableStateOf(CveTestModules.modules.map { it.id }.toSet()) }
  var output by remember { mutableStateOf("Sandbox output will appear here.") }
+ var importedModuleId by remember { mutableStateOf("") }
  var moduleTitle by remember { mutableStateOf("Custom CVE validation") }
  var moduleJson by remember { mutableStateOf("""{"checks":[{"path":"/","marker":""}]}""") }
  Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -23,6 +24,18 @@ fun CVESandbox(target:String,setTarget:(String)->Unit,busy:Boolean,setBusy:(Bool
    OutlinedTextField(target,setTarget,label={Text("In-scope target")},singleLine=true,modifier=Modifier.fillMaxWidth())
    Button(enabled=!busy&&target.isNotBlank(),onClick={setBusy(true);scope.launch{try{output=TargetFingerprintEngine.run(target);appendEvidence(output)}finally{setBusy(false)}}},modifier=Modifier.fillMaxWidth()){Text("Fingerprint target")}
    OutlinedTextField(cveId,{cveId=it.uppercase().take(32)},label={Text("CVE ID (optional)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+   Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()) {
+    OutlinedButton(enabled=!busy&&cveId.equals("CVE-2026-125812",true),onClick={
+     importedModuleId="wp-rocket-cve-2026-125812"
+     selected=selected+"wp-rocket-cve-2026-125812"
+     moduleTitle="CVE-2026-125812 // WP Rocket"
+     moduleJson="""{"cve":"CVE-2026-125812","product":"WP Rocket","affected":"< 3.24.2","checks":["public plugin readme version","public homepage asset indicators"]}"""
+     output="Imported CVE-2026-125812. WP Rocket assessment module loaded. Select the authorised target, then run the imported CVE check."
+    },modifier=Modifier.weight(1f)){Text("Import CVE")}
+    Button(enabled=!busy&&target.isNotBlank()&&importedModuleId.isNotBlank(),onClick={
+     setBusy(true);scope.launch{try{output=CveTestModules.run(importedModuleId,target);appendEvidence(output)}finally{setBusy(false)}}
+    },modifier=Modifier.weight(1f)){Text("Run imported CVE")}
+   }
    CveTestModules.modules.forEach{m->Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){Checkbox(m.id in selected,{v->selected=if(v)selected+m.id else selected-m.id});Column(Modifier.weight(1f)){Text(m.name);Text(m.description,style=MaterialTheme.typography.bodySmall)}}}
    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(enabled=!busy&&target.isNotBlank()&&selected.isNotEmpty(),onClick={setBusy(true);scope.launch{val r=StringBuilder("CVE REPORT\nTarget: $target\n");try{CveTestModules.modules.filter{it.id in selected}.forEach{m->r.append("\n=== ${m.name} ===\n");try{r.append(CveTestModules.run(m.id,target))}catch(e:Exception){r.append(e.message)}};if(cveId.matches(Regex("(?i)CVE-\\d{4}-\\d{4,}")))r.append("\n\n").append(CveLookup.lookup(cveId))}finally{output=r.toString();appendEvidence(output);setBusy(false)}}},modifier=Modifier.weight(1f)){Text("Run suite")}
     OutlinedButton(enabled=!busy&&cveId.matches(Regex("(?i)CVE-\\d{4}-\\d{4,}")),onClick={setBusy(true);scope.launch{try{output=CveLookup.lookup(cveId);appendEvidence(output)}finally{setBusy(false)}}}){Text("Lookup CVE")}}
