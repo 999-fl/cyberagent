@@ -3,6 +3,7 @@ package com.cyberagent.mobile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
@@ -11,7 +12,7 @@ object TargetFingerprintEngine {
  private val client=OkHttpClient.Builder().connectTimeout(5,TimeUnit.SECONDS).readTimeout(5,TimeUnit.SECONDS).followRedirects(false).build()
  suspend fun run(target:String):String=withContext(Dispatchers.IO) {
   val raw=target.trim().let { if(it.startsWith("http://")||it.startsWith("https://")) it else "https://$it" }
-  val url=try { okhttp3.HttpUrl.get(raw) } catch(e:Exception){return@withContext "Invalid URL/hostname."}
+  val url=try { raw.toHttpUrl() } catch(e:Exception){return@withContext "Invalid URL/hostname."}
   val base=url.newBuilder().encodedPath("/").query(null).fragment(null).build()
   val paths=listOf("/","/robots.txt","/readme.html","/wp-json/")
   val out=StringBuilder("TARGET FINGERPRINT\nBase: $base\n")
