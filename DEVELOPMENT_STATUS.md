@@ -14,6 +14,8 @@
   secrets, verifies tagged commits are on `main`, checks the APK signature,
   and publishes the signed APK as an artifact and GitHub Release asset. The
   release workflow has not yet been run; no signed release is claimed.
+- Upgraded Android workflows to Node 24-based GitHub Actions releases and
+  retained Java compiler problem annotations.
 - Fixed local Wi-Fi discovery to use the active network's `LinkProperties`
   IPv4 address and prefix, exclude the phone and network/broadcast addresses,
   and refuse subnets with more than 254 usable addresses.
@@ -23,15 +25,16 @@
   prefixes; Android CI runs `testDebugUnitTest` before APK packaging.
 - Verification: fourteen focused subnet/inventory/BLE-model tests pass with
   Kotlin/JUnit. GitHub Actions run
-  [46861030042](https://github.com/999-fl/cyberagent/actions/runs/46861030042)
-  succeeded at the release-pipeline commit, running
+  [46862354517](https://github.com/999-fl/cyberagent/actions/runs/46862354517)
+  succeeded at the action-upgrade commit, running
   `testDebugUnitTest assembleDebug`. Its `CyberAgent-debug-apk` artifact
   contains a validated `app-debug.apk` (10,907,700 bytes; expires 2026-12-16).
   CI verifies compilation and tests, not BLE radio behavior; physical-device
   BLE testing remains outstanding. Local Gradle verification remains
   unavailable because the environment cannot resolve the Android Gradle
-  Plugin and lacks SDK 35. The signed-release workflow itself has not run:
-  no version tag was created, and no signed APK or GitHub Release is claimed.
+  Plugin and lacks SDK 35. The CI run no longer emitted Node.js 20 deprecation
+  notices. The signed-release workflow itself has not run: no version tag was
+  created, and no signed APK or GitHub Release is claimed.
 
 ## Backlog
 
@@ -46,7 +49,7 @@
 5. Add BLE hardware/UI tests and investigate external BLE adapter support.
 6. Add broader automated UI and feature tests; run the signed-release workflow
    after owner-configured signing secrets and a protected `v*` tag are available.
-   Debug APK artifact generation is verified by run 46861030042.
+   Debug APK artifact generation is verified by run 46862354517.
 
 The application remains an early-stage workspace; passing the current subnet
 tests is not evidence that these backlog items or the complete product
