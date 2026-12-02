@@ -7,6 +7,9 @@
   MAC addresses only from complete Android neighbor entries; unsupported
   hostname/type/manufacturer data remains explicitly unidentified.
 - Added inventory merge, serialization, validation, and schema tests.
+- Added user-initiated BLE advertisement discovery with Android-version-aware
+  permissions, a 10-second scan bound, in-session deduplication, and surfaced
+  hardware/scanner errors. BLE observations are not persisted.
 - Fixed local Wi-Fi discovery to use the active network's `LinkProperties`
   IPv4 address and prefix, exclude the phone and network/broadcast addresses,
   and refuse subnets with more than 254 usable addresses.
@@ -14,14 +17,16 @@
   Android 12+ Wi-Fi identity uses `NetworkCapabilities` transport information.
 - Added subnet tests for /24, /25, /26, /30, oversized networks, and invalid
   prefixes; Android CI runs `testDebugUnitTest` before APK packaging.
-- Verification: ten focused subnet/inventory tests pass with Kotlin/JUnit.
-  GitHub Actions run
-  [46857861790](https://github.com/999-fl/cyberagent/actions/runs/46857861790)
-  succeeded at the inventory branch head, running
+- Verification: fourteen focused subnet/inventory/BLE-model tests pass with
+  Kotlin/JUnit. GitHub Actions run
+  [46859444486](https://github.com/999-fl/cyberagent/actions/runs/46859444486)
+  succeeded at the BLE feature commit, running
   `testDebugUnitTest assembleDebug`. Its `CyberAgent-debug-apk` artifact
-  contains a validated `app-debug.apk` (10,891,096 bytes; expires 2026-12-16).
-  Local Gradle verification remains unavailable because the environment cannot
-  resolve the Android Gradle Plugin and lacks SDK 35.
+  contains a validated `app-debug.apk` (10,907,700 bytes; expires 2026-12-16).
+  CI verifies compilation and tests, not BLE radio behavior; physical-device
+  BLE testing remains outstanding. Local Gradle verification remains
+  unavailable because the environment cannot resolve the Android Gradle
+  Plugin and lacks SDK 35.
 
 ## Backlog
 
@@ -33,10 +38,9 @@
    findings.
 4. Expand AI analysis into separate evidence-based reports and test provider
    timeout, malformed-response, and failure handling.
-5. Add BLE discovery where supported and document/test Android hardware and
-   permission limitations.
+5. Add BLE hardware/UI tests and investigate external BLE adapter support.
 6. Add broader automated UI and feature tests; verify a release-signed APK.
-   Debug APK artifact generation is verified by run 46857861790.
+   Debug APK artifact generation is verified by run 46859444486.
 
 The application remains an early-stage workspace; passing the current subnet
 tests is not evidence that these backlog items or the complete product
