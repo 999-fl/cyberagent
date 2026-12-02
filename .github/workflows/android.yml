@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "cve-module-library", "fingerprint-applicability"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "cve-module-library"]
   workflow_dispatch:
 
 jobs:
