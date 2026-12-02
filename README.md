@@ -1,1 +1,44 @@
-l
+# CyberAgent
+
+CyberAgent is an Android assessment workspace for network diagnostics, evidence
+collection, CVE advisory lookups, APK metadata inspection, and configurable AI
+analysis. It is intended for systems you are authorized to assess.
+
+## Build
+
+The project uses Gradle 8.9, Android Gradle Plugin 8.7.3, Kotlin 2.0.21, JDK
+17, and Android SDK 35. With Gradle installed, run:
+
+```sh
+gradle testDebugUnitTest assembleDebug
+```
+
+GitHub Actions runs the unit tests and creates a debug APK artifact for pushes
+to `main`, pull requests targeting `main`, and manual workflow dispatches.
+
+## Network discovery limits
+
+Subnet discovery reads the active Wi-Fi link's IPv4 address and prefix from
+Android `ConnectivityManager` / `LinkProperties` (with the app's declared
+`ACCESS_NETWORK_STATE` permission), rather than deprecated Wi-Fi DHCP APIs. It
+probes TCP ports 22, 80, and 443 only, skips the phone's own address and
+network/broadcast addresses, and is limited to subnets with at most 254 usable
+addresses. If Wi-Fi or IPv4 link metadata is unavailable, the discovery tool
+reports why without affecting the other network tools.
+
+Android 12 and later expose Wi-Fi connection details through
+`NetworkCapabilities` transport information; older supported versions use the
+legacy `WifiManager` connection-info API for SSID/BSSID details. Android can
+redact those identifiers without location permission or when location settings
+restrict access. The app already declares `ACCESS_NETWORK_STATE`, Wi-Fi state,
+and location permissions; runtime location permission is requested for Wi-Fi
+inventory.
+
+API references: [WifiManager](https://developer.android.com/reference/android/net/wifi/WifiManager#getConnectionInfo()),
+[NetworkCapabilities](https://developer.android.com/reference/android/net/NetworkCapabilities#getTransportInfo()),
+[LinkProperties](https://developer.android.com/reference/android/net/LinkProperties#getLinkAddresses()),
+and [LinkAddress](https://developer.android.com/reference/android/net/LinkAddress#getPrefixLength()).
+
+The app does not require root. Wi-Fi scan results, MAC addresses, and some
+network metadata may be unavailable on modern Android versions or device
+hardware.
