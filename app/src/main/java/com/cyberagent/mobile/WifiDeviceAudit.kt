@@ -1,0 +1,240 @@
+package com.cyberagent.mobile
+
+import android.content.Context
+import android.net.wifi.WifiManager
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.URL
+import java.net.HttpURLConnection
+import java.util.concurrent.TimeUnit
+
+data class WifiHost(
+    val ip: String,
+    val name: String,
+    val mac: String,
+    val openPorts: List<Int>,
+    val fingerprint: String,
+    val cameraLikely: Boolean,
+    val notes: String
+)
+
+object WifiDeviceAudit {
+    private val ports = listOf(80, 443, 554, 8000, 8080, 8443, 8554, 8899, 37777)
+
+    suspend fun discover(context: Context): List<WifiHost> = withContext(Dispatchers.IO) {
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            ?: error("Wi-Fi service unavailable")
+        @Suppress("DEPRECATION")
+        val info = wifi.connectionInfo ?: error("Wi-Fi connection information unavailable")
+        val ip = info.ipAddress
+        if (ip == 0) error("No Wi-Fi IPv4 address. Connect to the target Wi-Fi network first.")
+        val local = intToIp(ip)
+        val dhcp = wifi.dhcpInfo
+        val mask = if (dhcp.netmask != 0) dhcp.netmask else 0x00FFFFFF
+        val network = ip and mask
+        val broadcast = network or mask.inv()
+        val count = (broadcast.toLong() - network.toLong() - 1).coerceAtLeast(0)
+        if (count > 1022) error("Subnet is larger than /22. Narrow the network before scanning.")
+        val arp = readArpTable()
+        coroutineScope {
+            (1L until count).map { offset ->
+                val candidate = network.toLong() + offset
+                val hostIp = intToIp(candidate.toInt())
+                if (hostIp == local) return@map null
+                async(Dispatchers.IO) { inspectHost(hostIp, arp[hostIp]) }
+            }.awaitAll().filterNotNull().filter { it.openPorts.isNotEmpty() || it.name != it.ip }
+        }
+    }
+
+    suspend fun assess(host: WifiHost): String = withContext(Dispatchers.IO) {
+        val out = StringBuilder("CAMERA / NETWORK EXPOSURE CHECK: ${host.ip}\n")
+        out.append("Device identity: ${host.name}\n")
+        out.append("MAC: ${host.mac.ifBlank { "not exposed by Android" }}\n")
+        out.append("Fingerprint: ${host.fingerprint}\n")
+        out.append("Reachable ports: ${host.openPorts.joinToString().ifBlank { "none" }}\n")
+        out.append("Camera likelihood: ${if (host.cameraLikely) "CAMERA-LIKE DEVICE" else "NOT IDENTIFIED AS A CAMERA"}\n")
+        if (host.cameraLikely) {
+            out.append("RTSP service: ")
+            val rtspPort = host.openPorts.firstOrNull { it == 554 || it == 8554 }
+            if (rtspPort != null) out.append(rtspOptions(host.ip, rtspPort)).append("\n")
+            else out.append("no standard RTSP port confirmed\n")
+            val web = host.openPorts.firstOrNull { it == 80 || it == 443 || it == 8080 || it == 8443 || it == 8000 }
+            if (web != null) {
+                val scheme = if (web == 443 || web == 8443) "https" else "http"
+                out.append("Web interface: ").append(inspectWeb("http".replace("http", scheme) + "://${host.ip}:$web/")).append("\n")
+            }
+        }
+        out.append("Assessment limits: port reachability and an RTSP OPTIONS response do not prove video access or a vulnerability. No credentials were guessed, no stream was opened, and no camera controls or configuration were changed.\n")
+        out.toString()
+    }
+
+    private suspend fun inspectHost(ip: String, mac: String?): WifiHost {
+        val open = ports.map { port ->
+            asyncPort(ip, port)
+        }.filterNotNull()
+        if (open.isEmpty()) return WifiHost(ip, ip, mac.orEmpty(), emptyList(), "", false, "")
+        val reverse = try {
+            withContext(Dispatchers.IO) { InetAddress.getByName(ip).canonicalHostName }
+                .takeIf { it.isNotBlank() && it != ip } ?: ""
+        } catch (_: Exception) { "" }
+        val webPort = open.firstOrNull { it == 80 || it == 443 || it == 8080 || it == 8443 || it == 8000 }
+        val webInfo = if (webPort != null) {
+            val scheme = if (webPort == 443 || webPort == 8443) "https" else "http"
+            inspectWeb("$scheme://$ip:$webPort/")
+        } else ""
+        val combined = webInfo.lowercase()
+        val camera = open.any { it == 554 || it == 8554 || it == 8899 || it == 37777 } ||
+            listOf("hikvision", "dahua", "axis", "ip camera", "network camera", "onvif", "reolink", "amcrest").any { combined.contains(it) }
+        val vendor = when {
+            combined.contains("hikvision") || open.contains(8000) -> "Possible Hikvision / camera service"
+            combined.contains("dahua") || open.contains(37777) -> "Possible Dahua / camera service"
+            combined.contains("axis") -> "Possible Axis camera"
+            combined.contains("reolink") -> "Possible Reolink camera"
+            open.contains(554) || open.contains(8554) -> "RTSP-capable device"
+            open.contains(8899) -> "Possible ONVIF / camera service"
+            else -> ""
+        }
+        val name = reverse.ifBlank { vendor.ifBlank { guessName(combined, open) } }.ifBlank { ip }
+        WifiHost(ip, name, mac.orEmpty(), open, webInfo.take(700), camera, vendor)
+    }
+
+    private suspend fun asyncPort(ip: String, port: Int): Int? = withContext(Dispatchers.IO) {
+        try {
+            Socket().use { it.connect(InetSocketAddress(ip, port), 260) }
+            port
+        } catch (_: Exception) { null }
+    }
+
+    private fun inspectWeb(url: String): String {
+        return try {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.connectTimeout = 1800
+            c.readTimeout = 1800
+            c.instanceFollowRedirects = false
+            c.requestMethod = "GET"
+            c.setRequestProperty("User-Agent", "CyberAgent-WiFi-Inventory/1.0")
+            val status = c.responseCode
+            val server = c.getHeaderField("Server").orEmpty()
+            val auth = c.getHeaderField("WWW-Authenticate").orEmpty()
+            val body = try {
+                val stream = if (status >= 400) c.errorStream else c.inputStream
+                stream?.bufferedReader()?.use { it.readText().take(12000) }.orEmpty()
+            } catch (_: Exception) { "" }
+            val title = Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+                .find(body)?.groupValues?.get(1)?.replace(Regex("\\s+"), " ")?.take(100)
+                .orEmpty()
+            c.disconnect()
+            "HTTP $status; Server=${server.ifBlank { "not disclosed" }}; Title=${title.ifBlank { "not disclosed" }}; Auth challenge=${if (auth.isBlank()) "not observed" else auth.take(100)}"
+        } catch (e: Exception) { "HTTP check inconclusive: ${e.javaClass.simpleName}" }
+    }
+
+    private fun rtspOptions(ip: String, port: Int): String {
+        return try {
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(ip, port), 1800)
+                socket.soTimeout = 1800
+                socket.getOutputStream().write("OPTIONS rtsp://$ip:$port/ RTSP/1.0\\r\\nCSeq: 1\\r\\n\\r\\n".toByteArray())
+                val response = socket.getInputStream().bufferedReader().readLine().orEmpty()
+                if (response.startsWith("RTSP/")) "RTSP service responded: $response" else "port open; RTSP response not confirmed"
+            }
+        } catch (e: Exception) { "RTSP check inconclusive: ${e.javaClass.simpleName}" }
+    }
+
+    private fun readArpTable(): Map<String, String> = try {
+        java.io.File("/proc/net/arp").readLines().drop(1).mapNotNull { line ->
+            val f = line.trim().split(Regex("\\s+"))
+            if (f.size >= 4 && f[3] != "00:00:00:00:00:00") f[0] to f[3] else null
+        }.toMap()
+    } catch (_: Exception) { emptyMap() }
+
+    private fun guessName(info: String, open: List<Int>): String = when {
+        listOf("printer", "ipp", "hp laser", "epson").any { info.contains(it) } || open.contains(631) -> "Possible printer"
+        info.contains("android") -> "Android device"
+        info.contains("windows") -> "Windows device"
+        open.contains(554) || open.contains(8554) -> "RTSP device"
+        else -> "Unknown network device"
+    }
+
+    private fun intToIp(value: Int): String =
+        "${value and 255}.${value ushr 8 and 255}.${value ushr 16 and 255}.${value ushr 24 and 255}"
+}
+
+@Composable
+fun WifiDeviceAuditPanel(
+    context: Context,
+    busy: Boolean,
+    setBusy: (Boolean) -> Unit,
+    appendEvidence: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var hosts by remember { mutableStateOf(emptyList<WifiHost>()) }
+    var output by remember { mutableStateOf("No device inventory run yet.") }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Card {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("WI-FI DEVICE INVENTORY", style = MaterialTheme.typography.titleMedium)
+                Text("Discover devices on the connected Wi-Fi subnet. Names are inferred from reverse DNS, MAC neighbour entries, HTTP titles/headers and common service ports; inferred labels are not guaranteed identities.", style = MaterialTheme.typography.bodySmall)
+                Button(enabled = !busy, onClick = {
+                    setBusy(true)
+                    scope.launch {
+                        try {
+                            hosts = WifiDeviceAudit.discover(context)
+                            output = buildString {
+                                append("WI-FI DEVICE INVENTORY\\n")
+                                if (hosts.isEmpty()) append("No responsive devices found on the scanned ports. Android may restrict subnet visibility.\\n")
+                                hosts.forEach { h ->
+                                    append("${h.ip} | ${h.name} | MAC ${h.mac.ifBlank { "unknown" }} | ports ${h.openPorts.joinToString()} | ${if (h.cameraLikely) "CAMERA-LIKELY" else "other/unknown"}\\n")
+                                }
+                            }
+                            appendEvidence(output)
+                        } catch (e: Exception) {
+                            output = "Discovery failed: ${e.message}"
+                            appendEvidence(output)
+                        } finally { setBusy(false) }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Discover Wi-Fi devices") }
+                Text(output, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (hosts.any { it.cameraLikely }) {
+            Card {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("CAMERA / IOT EXPOSURE REVIEW", style = MaterialTheme.typography.titleMedium)
+                    Text("Select a detected camera-like device to check service exposure and whether an authentication challenge is presented. This does not access video streams.", style = MaterialTheme.typography.bodySmall)
+                    hosts.filter { it.cameraLikely }.forEach { host ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("${host.name} — ${host.ip}", style = MaterialTheme.typography.titleSmall)
+                            Text("Ports: ${host.openPorts.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(enabled = !busy, onClick = {
+                                setBusy(true)
+                                scope.launch {
+                                    try {
+                                        val result = WifiDeviceAudit.assess(host)
+                                        output = result
+                                        appendEvidence(result)
+                                    } catch (e: Exception) {
+                                        output = "Camera assessment failed: ${e.message}"
+                                        appendEvidence(output)
+                                    } finally { setBusy(false) }
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Check exposure at ${host.ip}") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
