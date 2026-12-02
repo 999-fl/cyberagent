@@ -30,11 +30,13 @@ data class WifiHost(
     val openPorts: List<Int>,
     val fingerprint: String,
     val cameraLikely: Boolean,
-    val notes: String
+    val notes: String,
+    val deviceType: String = "Unknown",
+    val services: List<String> = emptyList()
 )
 
 object WifiDeviceAudit {
-    private val ports = listOf(80, 443, 554, 8000, 8080, 8443, 8554, 8899, 37777)
+    private val ports = listOf(21, 22, 23, 53, 80, 81, 135, 139, 443, 445, 515, 554, 631, 1900, 2869, 3389, 5000, 5001, 5357, 5431, 5900, 7000, 7001, 8000, 8008, 8009, 8080, 8081, 8443, 8554, 8888, 8899, 9000, 9100, 32400, 32469, 3689, 50000, 50001, 37777)
 
     suspend fun discover(context: Context): List<WifiHost> = withContext(Dispatchers.IO) {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
@@ -113,8 +115,10 @@ object WifiDeviceAudit {
             open.contains(8899) -> "Possible ONVIF / camera service"
             else -> ""
         }
-        val name = reverse.ifBlank { vendor.ifBlank { guessName(combined, open) } }.ifBlank { ip }
-        WifiHost(ip, name, mac.orEmpty(), open, webInfo.take(700), camera, vendor)
+        val type = classifyDevice(combined, open)
+        val serviceNames = identifyServices(open)
+        val name = reverse.ifBlank { vendor.ifBlank { type } }.ifBlank { ip }
+        WifiHost(ip, name, mac.orEmpty(), open, webInfo.take(700), camera, vendor, type, serviceNames)
     }
 
     private suspend fun asyncPort(ip: String, port: Int): Int? = withContext(Dispatchers.IO) {
@@ -208,6 +212,23 @@ object WifiDeviceAudit {
         }.toMap()
     } catch (_: Exception) { emptyMap() }
 
+    private fun classifyDevice(info: String, open: List<Int>): String = when {
+        listOf("roku", "samsung tv", "lg webos", "bravia", "sony tv", "android tv", "google tv", "fire tv", "tizen", "webos").any { info.contains(it) } || open.any { it == 8008 || it == 8009 } -> "Smart TV / streaming device"
+        listOf("synology", "qnap", "truenas", "freenas", "nas").any { info.contains(it) } || open.any { it == 5000 || it == 5001 || it == 32400 } -> "NAS / media server"
+        open.any { it == 445 || it == 139 || it == 3389 || it == 135 } || info.contains("windows") -> "Windows PC / file-sharing host"
+        open.any { it == 22 || it == 5900 } || info.contains("linux") -> "Linux / remote-admin host"
+        open.any { it == 53 || it == 1900 || it == 2869 } -> "Router / network infrastructure candidate"
+        open.any { it == 9100 || it == 631 || it == 515 } -> "Network printer"
+        open.any { it == 554 || it == 8554 || it == 8899 || it == 37777 } -> "IP camera / NVR candidate"
+        open.any { it == 80 || it == 443 || it == 8080 } -> "Web-managed device"
+        else -> "Unknown network device"
+    }
+
+    private fun identifyServices(open: List<Int>): List<String> = buildList {
+        val map = mapOf(21 to "FTP", 22 to "SSH", 23 to "Telnet", 53 to "DNS", 80 to "HTTP", 135 to "MS RPC", 139 to "NetBIOS", 443 to "HTTPS", 445 to "SMB", 554 to "RTSP", 631 to "IPP printing", 1900 to "UPnP/SSDP", 2869 to "UPnP device service", 3389 to "RDP", 5000 to "NAS/web service", 5001 to "NAS HTTPS", 5357 to "WSD", 5900 to "VNC", 8008 to "Cast / smart display", 8009 to "Google Cast", 8080 to "HTTP alternate", 8443 to "HTTPS alternate", 8554 to "RTSP alternate", 8899 to "ONVIF candidate", 9100 to "JetDirect printing", 32400 to "Plex Media Server", 32469 to "Plex DLNA", 3689 to "DAAP media sharing", 37777 to "Dahua service candidate")
+        open.forEach { port -> map[port]?.let { add("$it ($port)") } }
+    }
+
     private fun guessName(info: String, open: List<Int>): String = when {
         listOf("printer", "ipp", "hp laser", "epson").any { info.contains(it) } || open.contains(631) -> "Possible printer"
         info.contains("android") -> "Android device"
@@ -244,7 +265,7 @@ fun WifiDeviceAuditPanel(
                                 append("WI-FI DEVICE INVENTORY\\n")
                                 if (hosts.isEmpty()) append("No responsive devices found on the scanned ports. Android may restrict subnet visibility.\\n")
                                 hosts.forEach { h ->
-                                    append("${h.ip} | ${h.name} | MAC ${h.mac.ifBlank { "unknown" }} | ports ${h.openPorts.joinToString()} | ${if (h.cameraLikely) "CAMERA-LIKELY" else "other/unknown"}\\n")
+                                    append("${h.ip} | ${h.name} | ${h.deviceType} | MAC ${h.mac.ifBlank { "unknown" }} | services ${h.services.joinToString()} | ports ${h.openPorts.joinToString()}\\n")
                                 }
                             }
                             appendEvidence(output)
