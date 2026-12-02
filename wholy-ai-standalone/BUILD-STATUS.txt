@@ -1,0 +1,17 @@
+Wholy AI Standalone 0.3.0
+
+Build target: standalone source in wholy-ai-standalone/.
+The unrelated CyberAgent Android source was not modified.
+
+Verified:
+- 22/22 backend regression tests pass, including mocked free-model fallback, quota cooldown and recovery, context preservation, free-only cost protection, paused-run resumption, and failed-catalog status.
+- Python backend compilation and dashboard inline JavaScript syntax checks pass.
+- Local HTTP smoke checks passed for health, routing defaults, provider catalog, agent creation/key redaction, model listing, usage endpoint, and UI serving.
+- Browser inspection confirmed the AUTO/free-only routing controls, provider/model configuration, and model-discovery failure details render.
+- SQLite migration, credential encryption/redaction, and persisted task recovery are covered by regression tests.
+
+Not verified:
+- No live hosted-provider completion: no provider credentials were available.
+- No live Ollama completion: Ollama was not running in the test environment.
+- Provider quota and free-tier behavior remains provider/account dependent; the integration paths were exercised with mocked provider responses.
+- Remote exposure and multi-user authentication are outside this local single-user release.
