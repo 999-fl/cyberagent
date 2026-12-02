@@ -102,7 +102,7 @@ object WifiDeviceAudit {
             inspectWeb("$scheme://$ip:$webPort/")
         } else ""
         val combined = webInfo.lowercase()
-        val camera = open.any { it == 554 || it == 8554 || it == 8899 || it == 37777 } ||
+        val camera = open.any { it == 554 || it == 8000 || it == 8554 || it == 8899 || it == 37777 } ||
             listOf("hikvision", "dahua", "axis", "ip camera", "network camera", "onvif", "reolink", "amcrest").any { combined.contains(it) }
         val vendor = when {
             combined.contains("hikvision") || open.contains(8000) -> "Possible Hikvision / camera service"
