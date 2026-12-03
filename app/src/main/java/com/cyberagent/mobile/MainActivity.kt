@@ -173,6 +173,9 @@ fun CyberAgentApp() {
                         }
                     } }
                     item { if (selectedTab == "Network") {
+                        WifiDeviceAuditPanel(context=context, busy=busy, setBusy={busy=it}, appendEvidence={append(it)})
+                    } }
+                    item { if (selectedTab == "Network") {
                         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("NETWORK DISCOVERY", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -292,7 +295,7 @@ fun CyberAgentApp() {
                             }
                         }
                     } }
-                    item { if (selectedTab == "CVE") { CVESandbox(target=target, setTarget={target=it}, busy=busy, setBusy={busy=it}, appendEvidence={append(it)}, openEvidence={selectedTab="Evidence"}) } }
+                    item { if (selectedTab == "CVE") { CVESandbox(target=target, setTarget={target=it}, assessmentSummary=aiOutput+"\\n"+log, busy=busy, setBusy={busy=it}, appendEvidence={append(it)}, openEvidence={selectedTab="Evidence"}) } }
                     item { if (selectedTab == "AI") {
                         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
