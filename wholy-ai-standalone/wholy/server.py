@@ -733,6 +733,11 @@ def _record_model_failure(
             "output_price=COALESCE(excluded.output_price,model_health.output_price)",
             (profile_id, model, pricing_class, input_price, output_price, until, str(failure)[:1500], failure.category),
         )
+        if failure.category in {"authentication", "endpoint"}:
+            conn.execute(
+                "UPDATE model_health SET unavailable_until=?,last_error=?,last_error_category=? WHERE profile_id=?",
+                (until, str(failure)[:1500], failure.category, profile_id),
+            )
 
 
 def _record_model_success(profile_id: str, model: str, quota: dict[str, Any] | None = None) -> None:
@@ -912,8 +917,11 @@ def call_model_with_fallback(
         raise RuntimeError(f"{reason} Check provider credentials, model pricing, model availability and provider controls.")
     errors: list[str] = []
     retry_times = []
+    blocked_profiles: set[str] = set()
     for candidate in candidates:
         profile_id = str(candidate["preferred_by"])
+        if profile_id in blocked_profiles:
+            continue
         model = candidate["model"]
         reservation = None
         try:
@@ -972,8 +980,13 @@ def call_model_with_fallback(
             errors.append(f"{candidate['provider']}/{model}: {exc}")
             if isinstance(exc, ProviderError) and exc.retry_at:
                 retry_times.append(exc.retry_at)
+            if isinstance(exc, ProviderError) and exc.category in {"authentication", "endpoint"}:
+                blocked_profiles.add(profile_id)
             if run_id:
-                log_event(run_id, agent["name"], "fallback", f"{candidate['provider']} / {model} unavailable ({getattr(exc, 'category', 'error')}); trying the next eligible model.")
+                detail = f"{candidate['provider']} / {model} unavailable ({getattr(exc, 'category', 'error')}); trying the next eligible model."
+                if profile_id in blocked_profiles:
+                    detail += " Skipping other models on this profile until its credentials or endpoint are fixed."
+                log_event(run_id, agent["name"], "fallback", detail)
     if retry_times:
         retry_at = min(retry_times)
         raise NoEligibleModelsError(

@@ -282,6 +282,70 @@ class WholyBackendTests(unittest.TestCase):
         self.assertEqual(recovered_health["unavailable_until"], "")
         self.assertEqual(recovered_health["success_count"], 1)
 
+    def test_authentication_failure_skips_other_models_on_profile_and_uses_next_profile(self):
+        openrouter_id = self.create_agent(
+            "OpenRouter", provider="openrouter", model="preferred:free",
+            api_key="invalid-key", pricing_class="free",
+        )
+        fallback_id = self.create_agent(
+            "Local compatible", provider="custom", model="backup-free",
+            api_key="backup-key", pricing_class="free",
+        )
+        with app.connect_db() as conn:
+            conn.execute("UPDATE agents SET base_url='https://backup.example/v1' WHERE id=?", (fallback_id,))
+            conn.execute("UPDATE provider_controls SET priority=0 WHERE provider='openrouter'")
+            conn.execute("UPDATE provider_controls SET priority=1 WHERE provider='custom'")
+            conn.execute(
+                "INSERT INTO model_health(profile_id,model,pricing_class) VALUES(?,?,?)",
+                (openrouter_id, "second:free", "free"),
+            )
+            preferred = dict(conn.execute("SELECT * FROM agents WHERE id=?", (openrouter_id,)).fetchone())
+
+        def discover(profile, force=False):
+            if profile["id"] == openrouter_id:
+                return [
+                    {"id": "preferred:free", "name": "Preferred", "pricing_class": "free"},
+                    {"id": "second:free", "name": "Second", "pricing_class": "free"},
+                ]
+            return [{"id": "backup-free", "name": "Backup", "pricing_class": "free"}]
+
+        attempted = []
+
+        def complete(profile, messages, temperature=0.3, max_completion_tokens=2000, return_details=False):
+            attempted.append((profile["provider"], profile["model"]))
+            if profile["provider"] == "openrouter":
+                raise app.ProviderError(
+                    "openrouter HTTP 401: Missing Authentication header",
+                    status=401,
+                    category="authentication",
+                    permanent=True,
+                )
+            return {
+                "content": "backup response",
+                "provider": "custom",
+                "model": profile["model"],
+                "input_tokens": None,
+                "output_tokens": None,
+                "quota": {},
+            }
+
+        with patch.object(app, "discover_models", side_effect=discover), patch.object(app, "call_model", side_effect=complete):
+            result = app.call_model_with_fallback(
+                preferred, [{"role": "user", "content": "test"}], None,
+            )
+
+        self.assertEqual(result["content"], "backup response")
+        self.assertEqual(attempted, [("openrouter", "preferred:free"), ("custom", "backup-free")])
+        with app.connect_db() as conn:
+            health = conn.execute(
+                "SELECT model,unavailable_until,last_error_category FROM model_health "
+                "WHERE profile_id=? ORDER BY model",
+                (openrouter_id,),
+            ).fetchall()
+        self.assertEqual([row["model"] for row in health], ["preferred:free", "second:free"])
+        self.assertTrue(all(row["unavailable_until"].startswith("9999-") for row in health))
+        self.assertTrue(all(row["last_error_category"] == "authentication" for row in health))
+
     def test_free_only_never_calls_unknown_paid_or_trial_models(self):
         paid_id = self.create_agent("Paid", provider="custom", model="paid-model", pricing_class="paid")
         with app.connect_db() as conn:
