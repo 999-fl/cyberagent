@@ -31,11 +31,13 @@ install -m 755 "$APP_DIR/termux/service/log/run" "$PREFIX/var/service/wholy-ai/l
 mkdir -p "$HOME/.termux/boot"
 install -m 700 "$APP_DIR/termux/boot/start-services" "$HOME/.termux/boot/start-services"
 
-"$PREFIX/bin/sv-enable" wholy-ai
+export SVDIR="$PREFIX/var/service"
+export LOGDIR="$PREFIX/var/log"
 if [[ -r "$PREFIX/etc/profile.d/start-services.sh" ]]; then
     # shellcheck disable=SC1091
     . "$PREFIX/etc/profile.d/start-services.sh"
 fi
+"$PREFIX/bin/sv-enable" wholy-ai
 "$PREFIX/bin/sv" up wholy-ai
 
 printf '\nWholy AI is starting at http://127.0.0.1:8765\n'

@@ -6,6 +6,19 @@ if [[ -z "${PREFIX:-}" || ! -x "$PREFIX/bin/sv" ]]; then
     exit 1
 fi
 
+export SVDIR="${SVDIR:-$PREFIX/var/service}"
+export LOGDIR="${LOGDIR:-$PREFIX/var/log}"
+if [[ -r "$PREFIX/etc/profile.d/start-services.sh" ]]; then
+    # shellcheck disable=SC1091
+    . "$PREFIX/etc/profile.d/start-services.sh"
+fi
+
+if [[ ! -d "$SVDIR/wholy-ai" ]]; then
+    echo "Wholy's Termux service is not installed at $SVDIR/wholy-ai." >&2
+    echo "From wholy-ai-standalone, run: bash termux/install.sh" >&2
+    exit 1
+fi
+
 case "${1:-status}" in
     start) "$PREFIX/bin/sv" up wholy-ai ;;
     stop) "$PREFIX/bin/sv" down wholy-ai ;;

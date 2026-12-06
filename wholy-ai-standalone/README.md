@@ -23,6 +23,8 @@ bash termux/install.sh
 
 The installer creates the Python environment and registers Wholy with `termux-services`. The runit supervisor restarts the server if it exits; logs rotate under `$PREFIX/var/log/sv/wholy-ai/`. Control the service with `termux/wholy start`, `stop`, `restart`, `status` or `logs`. App data and the encryption key persist in `~/.local/share/wholy-ai/`, separate from the source directory.
 
+If `termux/wholy status` says the service directory is missing, the installer has not completed successfully. From `wholy-ai-standalone`, rerun `bash termux/install.sh`; the control script also initializes Termux's service-directory environment for new shells.
+
 For automatic startup after a device reboot, also install and open the matching Termux:Boot app once. Install the matching Termux:API Android companion app too if you want the boot script's wake-lock request to work. The installer places a boot script in `~/.termux/boot/`; it requests a Termux wake lock and starts enabled services. In Android settings, set Termux battery usage to **Unrestricted** (wording varies by manufacturer). Android vendors can still force-stop or restrict background processes, so keep Termux allowed to run in the background and check `termux/wholy status` after reboot. This improves persistence but cannot guarantee uninterrupted operation on every device or during power-saving/force-stop conditions.
 
 The service binds only to `127.0.0.1`; do not change it to a LAN/public address because this single-user build has no remote authentication. Hosted AI calls still require internet access and provider credentials. Ollama is not included and requires a separately supported Android-compatible installation.
