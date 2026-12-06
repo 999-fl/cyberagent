@@ -27,6 +27,8 @@ For automatic startup after a device reboot, also install and open the matching 
 
 The service binds only to `127.0.0.1`; do not change it to a LAN/public address because this single-user build has no remote authentication. Hosted AI calls still require internet access and provider credentials. Ollama is not included and requires a separately supported Android-compatible installation.
 
+OpenRouter's free models still require an OpenRouter API key; `:free` means zero model price, not anonymous access. If task logs show HTTP 401 or “Missing Authentication header,” open **Agents**, edit the OpenRouter agent, enter/save the API key from your OpenRouter account, and use **Test** before retrying the task. Do not paste API keys into task prompts or shared logs.
+
 ## Providers
 
 Configure agents in **Agents**. Supported direct provider adapters are:
