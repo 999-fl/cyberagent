@@ -1266,7 +1266,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = urllib.parse.urlsplit(self.path).path
         if path == "/api/health":
-            return self.send_json({"ok": True, "version": "0.3.0", "workspace": str(WORKSPACE)})
+            return self.send_json({"ok": True, "version": "0.3.1", "workspace": str(WORKSPACE)})
         if path == "/api/providers":
             return self.send_json(PROVIDERS)
         if path == "/api/routing":
@@ -1623,7 +1623,7 @@ def main() -> None:
     if host not in {"127.0.0.1", "localhost", "::1"}:
         print("WARNING: WHOLY_HOST is not loopback. This single-user build has no remote-user authentication.")
     server = ThreadingHTTPServer((host, port), Handler)
-    print(f"Wholy AI 0.3.0 running at http://{host}:{port}")
+    print(f"Wholy AI 0.3.1 running at http://{host}:{port}")
     print(f"Workspace: {WORKSPACE}")
     print(f"Local data: {DATA_DIR}")
     recover_runs()

@@ -1,4 +1,4 @@
-# Wholy AI — Standalone 0.3.0
+# Wholy AI — Standalone 0.3.1
 
 A local-first, single-user multi-agent AI workspace. The application runs on the user's machine, serves its included responsive web interface, stores tasks and agent configuration in SQLite, and connects directly to configured provider APIs.
 
@@ -12,6 +12,20 @@ cd wholy-ai-standalone
 ```
 
 Windows: run `run.bat`. Open <http://127.0.0.1:8765>. The launcher creates a local virtual environment, installs the one required dependency (`cryptography`) and starts the server. For an offline install, install `cryptography` into the chosen Python environment first, then run `python3 -m wholy.server`.
+
+## Android (Termux)
+
+Wholy runs as a local web app on Android; open it in the phone's browser at <http://127.0.0.1:8765>. Install Termux from F-Droid or GitHub, and keep Termux and its companion apps from the same source. Clone or copy this project into Termux's private home directory (for example `~/wholy-ai-standalone`), not `/sdcard` or shared storage. From that directory run:
+
+```sh
+bash termux/install.sh
+```
+
+The installer creates the Python environment and registers Wholy with `termux-services`. The runit supervisor restarts the server if it exits; logs rotate under `$PREFIX/var/log/sv/wholy-ai/`. Control the service with `termux/wholy start`, `stop`, `restart`, `status` or `logs`. App data and the encryption key persist in `~/.local/share/wholy-ai/`, separate from the source directory.
+
+For automatic startup after a device reboot, also install and open the matching Termux:Boot app once. Install the matching Termux:API Android companion app too if you want the boot script's wake-lock request to work. The installer places a boot script in `~/.termux/boot/`; it requests a Termux wake lock and starts enabled services. In Android settings, set Termux battery usage to **Unrestricted** (wording varies by manufacturer). Android vendors can still force-stop or restrict background processes, so keep Termux allowed to run in the background and check `termux/wholy status` after reboot. This improves persistence but cannot guarantee uninterrupted operation on every device or during power-saving/force-stop conditions.
+
+The service binds only to `127.0.0.1`; do not change it to a LAN/public address because this single-user build has no remote authentication. Hosted AI calls still require internet access and provider credentials. Ollama is not included and requires a separately supported Android-compatible installation.
 
 ## Providers
 

@@ -99,7 +99,7 @@ class WholyBackendTests(unittest.TestCase):
         status, health = self.request("/api/health")
         self.assertEqual(status, 200)
         self.assertTrue(health["ok"])
-        self.assertEqual(health["version"], "0.3.0")
+        self.assertEqual(health["version"], "0.3.1")
         status, providers = self.request("/api/providers")
         self.assertEqual(status, 200)
         self.assertIn("openai", providers)

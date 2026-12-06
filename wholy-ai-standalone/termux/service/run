@@ -1,0 +1,13 @@
+#!/data/data/com.termux/files/usr/bin/sh
+APP_DIR_FILE="$HOME/.config/wholy-ai/app-dir"
+[ -r "$APP_DIR_FILE" ] || exit 111
+IFS= read -r APP_DIR < "$APP_DIR_FILE"
+[ -x "$APP_DIR/.venv/bin/python" ] || exit 111
+
+export WHOLY_HOME="$HOME/.local/share/wholy-ai"
+export WHOLY_WORKSPACE="$WHOLY_HOME/workspace"
+export WHOLY_HOST=127.0.0.1
+export WHOLY_PORT=8765
+
+cd "$APP_DIR" || exit 111
+exec "$APP_DIR/.venv/bin/python" -u -m wholy.server

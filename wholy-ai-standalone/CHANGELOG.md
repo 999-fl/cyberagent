@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- Added Termux installation and runit supervision for persistent Android background use.
+- Added optional Termux:Boot startup, wake-lock request, service controls and rotated service logs.
+- Documented Android battery-management limits and kept the service bound to loopback.
+
 ## 0.3.0
 
 - Added AUTO/MANUAL provider selection with configured and live-discovered model catalogs.
