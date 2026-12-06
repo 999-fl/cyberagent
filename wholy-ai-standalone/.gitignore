@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.py[cod]
+workspace/
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+master.key

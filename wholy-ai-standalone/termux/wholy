@@ -1,0 +1,19 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
+
+if [[ -z "${PREFIX:-}" || ! -x "$PREFIX/bin/sv" ]]; then
+    echo "Run this command from Termux with termux-services installed." >&2
+    exit 1
+fi
+
+case "${1:-status}" in
+    start) "$PREFIX/bin/sv" up wholy-ai ;;
+    stop) "$PREFIX/bin/sv" down wholy-ai ;;
+    restart) "$PREFIX/bin/sv" restart wholy-ai ;;
+    status) "$PREFIX/bin/sv" status wholy-ai ;;
+    logs) exec tail -n 100 -f "$PREFIX/var/log/sv/wholy-ai/current" ;;
+    *)
+        echo "Usage: $0 {start|stop|restart|status|logs}" >&2
+        exit 2
+        ;;
+esac

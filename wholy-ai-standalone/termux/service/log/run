@@ -1,0 +1,4 @@
+#!/data/data/com.termux/files/usr/bin/sh
+LOG_DIR="$PREFIX/var/log/sv/wholy-ai"
+mkdir -p "$LOG_DIR"
+exec svlogd -tt "$LOG_DIR"
