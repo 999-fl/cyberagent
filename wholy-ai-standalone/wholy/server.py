@@ -1074,11 +1074,11 @@ def select_task_agents(task: str, requested_ids: list[str] | None = None) -> lis
             continue
         # A temporary cooldown still qualifies the agent: run_task will pause cleanly,
         # and the recovery scheduler will resume only when a model is actually available.
-        # Agents with a clearly relevant role outrank generic profiles; tie-break on free-model health.
-        best_model = eligible[0]
+        # In a full cooldown, rank using the agent's configured model hint and neutral health.
+        best_model = eligible[0] if eligible else {}
         score += min(12, int(best_model.get("_success_count", 0)) * 2)
         score -= min(8, int(best_model.get("_failure_count", 0)))
-        model_hint = str(best_model.get("model") or "").lower()
+        model_hint = str(best_model.get("model") or agent.get("model") or "").lower()
         if any(term in model_hint for term in ("reason", "r1", "thinking", "qwq", "o1", "o3")) and any(
             term in task.lower() for term in ("reason", "analyse", "analyze", "architecture", "complex", "debug", "design")
         ):
