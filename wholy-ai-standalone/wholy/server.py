@@ -1068,8 +1068,10 @@ def select_task_agents(task: str, requested_ids: list[str] | None = None) -> lis
             eligible = _candidate_profiles(agent, settings)
         except Exception:
             eligible = []
-        if not eligible:
+        if not eligible and _next_model_retry(agent, settings) is None:
             continue
+        # A temporary cooldown still qualifies the agent: run_task will pause cleanly,
+        # and the recovery scheduler will resume only when a model is actually available.
         # Agents with a clearly relevant role outrank generic profiles; tie-break on free-model health.
         best_model = eligible[0]
         score += min(12, int(best_model.get("success_count", 0)) * 2)
@@ -1277,13 +1279,9 @@ def resume_waiting_runs() -> None:
             ).fetchall()] if agent_ids else [dict(item) for item in conn.execute(
                 "SELECT * FROM agents WHERE enabled=1"
             ).fetchall()]
-        if agent_ids:
-            eligible = any(_candidate_profiles(agent, settings) for agent in agents)
-        else:
-            try:
-                eligible = bool(select_task_agents(row["task"], None))
-            except Exception:
-                eligible = False
+        # Never wake a paused run merely because its cooldown has not expired.
+        relevant = [agent for agent in agents if _task_agent_score(agent, row["task"]) >= 0]
+        eligible = any(_candidate_profiles(agent, settings) for agent in relevant)
         if not eligible:
             continue
         with DB_LOCK, connect_db() as conn:
