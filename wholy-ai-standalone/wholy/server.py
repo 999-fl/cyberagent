@@ -1006,11 +1006,11 @@ def _task_agent_score(agent: dict[str, Any], task: str) -> int:
     role_text = " ".join(str(agent.get(key) or "") for key in ("name", "role", "instructions")).lower()
     task_text = task.lower()
     specialist_groups = {
-        "tts": ("tts", "text to speech", "voice synthesis", "speech synthesis"),
+        "tts": ("tts", "text to speech", "voice synthesis", "speech synthesis", "voice generation", "speech generator"),
         "poetry": ("poem", "poetry", "verse", "rhyme"),
-        "image": ("image generation", "draw", "illustration", "visual art", "generate an image"),
+        "image": ("image-only", "image generation", "image generator", "image specialist", "vision-only", "draw", "illustration", "visual art"),
         "audio": ("audio transcription", "transcription", "speech recognition", "audio analysis"),
-        "music": ("music composition", "songwriting", "compose music", "musical"),
+        "music": ("music-only", "music generation", "music generator", "music composition", "songwriting", "compose music", "musical"),
     }
     intent_terms = {
         "tts": ("tts", "text to speech", "voice", "spoken audio", "speak aloud"),
@@ -1019,13 +1019,15 @@ def _task_agent_score(agent: dict[str, Any], task: str) -> int:
         "audio": ("audio", "transcribe", "transcription", "speech recognition", "recording"),
         "music": ("music", "song", "lyrics", "compose", "melody"),
     }
+    matching_specialist = False
     for group, labels in specialist_groups.items():
         if any(label in role_text for label in labels):
             if not any(term in task_text for term in intent_terms[group]):
                 return -10000
+            matching_specialist = True
     tokens = set(re.findall(r"[a-z0-9+#.-]{3,}", task_text))
     role_tokens = set(re.findall(r"[a-z0-9+#.-]{3,}", role_text))
-    score = len(tokens & role_tokens) * 5
+    score = (30 if matching_specialist else 0) + len(tokens & role_tokens) * 5
     task_domains = {
         "coding": ("code", "coding", "program", "software", "debug", "script", "repository", "api"),
         "research": ("research", "investigate", "compare", "sources", "evidence", "current", "findings"),
@@ -1089,7 +1091,7 @@ def select_task_agents(task: str, requested_ids: list[str] | None = None) -> lis
             score += 8
         score += 2 if best_model.get("pricing_class") == "free" else 0
         ranked.append((score, agent))
-    ranked.sort(key=lambda item: item[0], reverse=True)
+    ranked.sort(key=lambda item: (-item[0], str(item[1]["id"])))
     if not ranked:
         raise RuntimeError("No relevant agent currently has an eligible free model. Add or enable an LLM agent with a suitable role and a verified free model.")
     # Keep collaboration focused: one lead plus at most two genuinely relevant specialists.
@@ -1111,13 +1113,9 @@ def run_task(run_id: str) -> None:
             context = run["context"] or ""
             peer_review = bool(run["peer_review"])
             approval_stage = run["approval_stage"] or ""
-            agents = [dict(row) for row in conn.execute(
-                "SELECT * FROM agents WHERE enabled=1 AND id IN (%s)" % ",".join("?" * len(agent_ids)), agent_ids
-            ).fetchall()] if agent_ids else []
-        # An empty agent list means AUTO: rank the enabled roster against the task,
-        # excluding irrelevant modality-only agents and profiles without free models.
-        if not agents:
-            agents = select_task_agents(task, agent_ids or None)
+        # Always apply task relevance and free-model eligibility, even to a manually
+        # constrained roster. An empty roster means AUTO across all enabled agents.
+        agents = select_task_agents(task, agent_ids or None)
         if not agents:
             raise RuntimeError("No suitable free agent is available for this task.")
         if len(agents) > MAX_AGENTS_PER_RUN:

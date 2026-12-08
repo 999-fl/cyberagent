@@ -81,19 +81,71 @@ class WholyBackendTests(unittest.TestCase):
             raw = response.read()
             return response.status, json.loads(raw) if raw else {}
 
-    def create_agent(self, name="Agent A", provider="openai", model="gpt-6-luna", api_key="unit-test-secret", pricing_class="unknown"):
+    def create_agent(self, name="Agent A", provider="openai", model="gpt-6-luna", api_key="unit-test-secret", pricing_class="unknown", role="Test specialist"):
         status, payload = self.request("/api/agents", "POST", {
             "name": name,
             "provider": provider,
             "model": model,
             "base_url": "http://127.0.0.1:1/v1" if provider == "custom" else "",
             "api_key": api_key,
-            "role": "Test specialist",
+            "role": role,
             "instructions": "Be accurate.",
             "pricing_class": pricing_class,
         })
         self.assertEqual(status, 201)
         return payload["id"]
+
+    def test_task_routing_excludes_irrelevant_specialists_and_includes_requested_modalities(self):
+        roles = {
+            "General": "Software coding engineer",
+            "TTS": "TTS-only speech specialist",
+            "Poetry": "Poetry-only writing specialist",
+            "Image": "Image-only image generator",
+            "Music": "Music-only music generator",
+        }
+        ids = {
+            name: self.create_agent(
+                name, provider="custom", model=f"{name.lower()}-free",
+                pricing_class="free", role=role,
+            )
+            for name, role in roles.items()
+        }
+        eligible = {"pricing_class": "free", "_success_count": 0, "_failure_count": 0}
+        with patch.object(app, "_candidate_profiles", return_value=[eligible]):
+            ordinary = app.select_task_agents("Write software code for an API")
+            self.assertEqual([agent["id"] for agent in ordinary], [ids["General"]])
+            self.assertEqual(
+                [agent["id"] for agent in app.select_task_agents("Convert this text to speech")],
+                [ids["TTS"]],
+            )
+            self.assertEqual(
+                [agent["id"] for agent in app.select_task_agents("Write a poem with rhyme")],
+                [ids["Poetry"]],
+            )
+            self.assertEqual(
+                [agent["id"] for agent in app.select_task_agents("Generate an image illustration")],
+                [ids["Image"]],
+            )
+            self.assertEqual(
+                [agent["id"] for agent in app.select_task_agents("Compose music and lyrics")],
+                [ids["Music"]],
+            )
+
+    def test_task_agent_ranking_breaks_equal_scores_by_agent_id(self):
+        ids = [
+            self.create_agent(
+                f"Coding agent {index}", provider="custom", model=f"coder-{index}",
+                pricing_class="free", role="Software coding engineer",
+            )
+            for index in range(4)
+        ]
+        eligible = {"pricing_class": "free", "_success_count": 0, "_failure_count": 0}
+        with patch.object(app, "_candidate_profiles", return_value=[eligible]):
+            first = app.select_task_agents("Write software code")
+            second = app.select_task_agents("Write software code")
+        expected = sorted(ids)[:3]
+        self.assertEqual([agent["id"] for agent in first], expected)
+        self.assertEqual([agent["id"] for agent in second], expected)
 
     def test_health_and_provider_catalog(self):
         status, health = self.request("/api/health")
@@ -265,7 +317,7 @@ class WholyBackendTests(unittest.TestCase):
         self.assertGreater(app.datetime.fromisoformat(primary_health["unavailable_until"]), app.datetime.now(app.timezone.utc))
         self.assertEqual(fallback_health["success_count"], 1)
         events = app.get_events("test-auto-fallback")
-        self.assertTrue(any(event["agent"] == "Primary" and event["kind"] == "fallback" for event in events))
+        self.assertFalse(any(event["kind"] == "fallback" for event in events))
         self.assertTrue(any(event["agent"] == "Primary" and event["kind"] == "model_used" and "fallback-free" in event["content"] for event in events))
         with app.connect_db() as conn:
             conn.execute(
@@ -282,32 +334,80 @@ class WholyBackendTests(unittest.TestCase):
         self.assertEqual(recovered_health["unavailable_until"], "")
         self.assertEqual(recovered_health["success_count"], 1)
 
-    def test_free_only_never_calls_unknown_paid_or_trial_models(self):
-        paid_id = self.create_agent("Paid", provider="custom", model="paid-model", pricing_class="paid")
+    def test_fallback_exhausts_multiple_rate_limited_models_silently(self):
+        profile_ids = [
+            self.create_agent(
+                f"Fallback {index}", provider="custom", model=f"free-model-{index}",
+                api_key=f"fallback-key-{index}", pricing_class="free",
+            )
+            for index in range(4)
+        ]
+        run_id = "test-multiple-fallback"
         with app.connect_db() as conn:
-            paid = dict(conn.execute("SELECT * FROM agents WHERE id=?", (paid_id,)).fetchone())
-            conn.execute("UPDATE agents SET base_url='https://paid.example/v1' WHERE id=?", (paid_id,))
-            paid["base_url"] = "https://paid.example/v1"
+            for index, profile_id in enumerate(profile_ids):
+                conn.execute(
+                    "UPDATE agents SET base_url=? WHERE id=?",
+                    (f"https://fallback-{index}.example/v1", profile_id),
+                )
+            primary = dict(conn.execute("SELECT * FROM agents WHERE id=?", (profile_ids[0],)).fetchone())
+            conn.execute(
+                "INSERT INTO runs (id,title,task,status,created,updated,agent_ids,mode,context,peer_review) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (run_id, "Fallback", "Try every free model", "running", app.utc_now(), app.utc_now(),
+                 json.dumps([profile_ids[0]]), "autonomous", "", 0),
+            )
+        attempted = []
+
+        def fake_provider(request, timeout=0):
+            body = json.loads(request.data.decode("utf-8"))
+            attempted.append(body["model"])
+            if body["model"] != "free-model-3":
+                raise app.urllib.error.HTTPError(
+                    request.full_url, 429, "rate limited", {"Retry-After": "3600"},
+                    io.BytesIO(b'{"error":"rate limited"}'),
+                )
+            return FakeResponse({
+                "model": body["model"],
+                "choices": [{"message": {"content": "Recovered on the last free model."}}],
+            })
+
+        with patch.object(app, "discover_models", return_value=[]), patch.object(
+            app.urllib.request, "urlopen", side_effect=fake_provider
+        ):
+            result = app.call_model_with_fallback(
+                primary, [{"role": "user", "content": "preserve this task"}], run_id
+            )
+        self.assertEqual(attempted, [f"free-model-{index}" for index in range(4)])
+        self.assertEqual(result["model"], "free-model-3")
+        self.assertFalse(any(event["kind"] == "fallback" for event in app.get_events(run_id)))
+        self.assertTrue(any(event["kind"] == "model_used" for event in app.get_events(run_id)))
+        with app.connect_db() as conn:
+            failures = conn.execute(
+                "SELECT COUNT(*) FROM model_health WHERE model IN ('free-model-0','free-model-1','free-model-2') "
+                "AND unavailable_until<>''"
+            ).fetchone()[0]
+        self.assertEqual(failures, 3)
+
+    def test_free_only_never_calls_unknown_paid_or_trial_models(self):
+        profile_id = self.create_agent("Unverified", provider="custom", model="test-model", pricing_class="unknown")
+        with app.connect_db() as conn:
+            conn.execute("UPDATE agents SET base_url='https://unverified.example/v1' WHERE id=?", (profile_id,))
             conn.execute("UPDATE settings SET value='true' WHERE key='free_only'")
-        requests = []
 
         def catalog_only(request, timeout=0):
             requests.append(request)
             return FakeResponse({"data": []})
 
         with patch.object(app.urllib.request, "urlopen", side_effect=catalog_only):
-            with self.assertRaisesRegex(RuntimeError, "No eligible free models"):
-                app.call_model_with_fallback(paid, [{"role": "user", "content": "do not charge"}], None)
-        self.assertTrue(requests)
-        self.assertTrue(all(request.method == "GET" for request in requests))
-        with app.connect_db() as conn:
-            conn.execute("UPDATE agents SET pricing_class='trial' WHERE id=?", (paid_id,))
-            trial = dict(conn.execute("SELECT * FROM agents WHERE id=?", (paid_id,)).fetchone())
-        requests.clear()
-        with patch.object(app.urllib.request, "urlopen", side_effect=catalog_only):
-            with self.assertRaisesRegex(RuntimeError, "No eligible free models"):
-                app.call_model_with_fallback(trial, [{"role": "user", "content": "trial is not free"}], None)
-        self.assertTrue(all(request.method == "GET" for request in requests))
+            for pricing_class in ("unknown", "paid", "trial"):
+                requests = []
+                with app.connect_db() as conn:
+                    conn.execute("UPDATE agents SET pricing_class=? WHERE id=?", (pricing_class, profile_id))
+                    conn.execute("DELETE FROM provider_catalog WHERE profile_id=?", (profile_id,))
+                    profile = dict(conn.execute("SELECT * FROM agents WHERE id=?", (profile_id,)).fetchone())
+                with self.assertRaisesRegex(RuntimeError, "No eligible free models"):
+                    app.call_model_with_fallback(profile, [{"role": "user", "content": "do not charge"}], None)
+                self.assertTrue(requests)
+                self.assertTrue(all(request.method == "GET" for request in requests))
 
     def test_paid_request_is_blocked_before_provider_call_when_estimate_exceeds_cap(self):
         profile_id = self.create_agent("Metered", provider="openrouter", model="vendor/paid", api_key="router-key")
@@ -373,14 +473,25 @@ class WholyBackendTests(unittest.TestCase):
         self.assertLess(service.retry_at, app.datetime.now(app.timezone.utc) + app.timedelta(minutes=2))
 
     def test_exhausted_free_models_pause_persistently_then_auto_resume_when_recovered(self):
-        agent_id = self.create_agent("Quota", provider="custom", model="quota-free", pricing_class="free")
+        agent_id = self.create_agent(
+            "Quota", provider="custom", model="quota-free", pricing_class="free",
+            role="Software coding specialist",
+        )
+        second_id = self.create_agent(
+            "Code", provider="custom", model="code-free", pricing_class="free",
+            role="Software coding specialist",
+        )
         run_id = "test-run-quota-pause"
         with app.connect_db() as conn:
-            agent = dict(conn.execute("SELECT * FROM agents WHERE id=?", (agent_id,)).fetchone())
+            for profile_id, index in ((agent_id, 0), (second_id, 1)):
+                conn.execute(
+                    "UPDATE agents SET base_url=? WHERE id=?",
+                    (f"https://quota-{index}.example/v1", profile_id),
+                )
             conn.execute(
                 "INSERT INTO runs (id,title,task,status,created,updated,agent_ids,mode,context,peer_review) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                (run_id, "Quota pause", "Wait for free quota", "queued", app.utc_now(), app.utc_now(),
-                 json.dumps([agent_id]), "autonomous", "persisted task context", 0),
+                (run_id, "Quota pause", "Wait for software model quota", "queued", app.utc_now(), app.utc_now(),
+                 "[]", "autonomous", "persisted task context", 0),
             )
 
         def exhausted(request, timeout=0):
@@ -389,26 +500,77 @@ class WholyBackendTests(unittest.TestCase):
                 io.BytesIO(b'{"error":"daily quota exceeded"}'),
             )
 
-        with patch.object(app.urllib.request, "urlopen", side_effect=exhausted):
+        with patch.object(app, "discover_models", return_value=[]), patch.object(
+            app.urllib.request, "urlopen", side_effect=exhausted
+        ):
             app.run_task(run_id)
         with app.connect_db() as conn:
             row = conn.execute("SELECT status FROM runs WHERE id=?", (run_id,)).fetchone()
-            health = conn.execute("SELECT unavailable_until FROM model_health WHERE profile_id=? AND model='quota-free'", (agent_id,)).fetchone()
+            health = conn.execute(
+                "SELECT model,unavailable_until FROM model_health WHERE profile_id IN (?,?)",
+                (agent_id, second_id),
+            ).fetchall()
         self.assertEqual(row["status"], "waiting_for_models")
         self.assertTrue(any(event["kind"] == "quota_pause" for event in app.get_events(run_id)))
-        self.assertTrue(health["unavailable_until"])
+        self.assertEqual(len(health), 2)
+        self.assertTrue(all(item["unavailable_until"] for item in health))
         with app.connect_db() as conn:
             conn.execute(
                 "UPDATE model_health SET unavailable_until=? WHERE profile_id=? AND model='quota-free'",
                 ((app.datetime.now(app.timezone.utc) - app.timedelta(seconds=1)).isoformat(), agent_id),
             )
         started = []
-        with patch.object(app, "start_run", side_effect=lambda queued_id: started.append(queued_id)):
+        with patch.object(app, "discover_models", return_value=[]), patch.object(
+            app, "start_run", side_effect=lambda queued_id: started.append(queued_id)
+        ):
             app.resume_waiting_runs()
         with app.connect_db() as conn:
             row = conn.execute("SELECT status FROM runs WHERE id=?", (run_id,)).fetchone()
         self.assertEqual(row["status"], "queued")
         self.assertEqual(started, [run_id])
+
+    def test_auto_task_api_accepts_empty_agent_ids_and_routes_from_enabled_roster(self):
+        self.create_agent(
+            "Software agent", provider="custom", model="verified-free", pricing_class="free",
+            role="Software coding engineer",
+        )
+        with patch.object(app, "start_run"):
+            status, created = self.request("/api/tasks", "POST", {
+                "task": "Implement a software API",
+                "agent_ids": [],
+                "mode": "autonomous",
+                "context": "Keep this context",
+                "peer_review": False,
+            })
+        self.assertEqual(status, 202)
+        with app.connect_db() as conn:
+            row = conn.execute("SELECT agent_ids,status FROM runs WHERE id=?", (created["id"],)).fetchone()
+        self.assertEqual(json.loads(row["agent_ids"]), [])
+        self.assertEqual(row["status"], "queued")
+
+        def routed_response(agent, messages, *_args, **_kwargs):
+            system = messages[0]["content"]
+            if "project orchestrator" in system:
+                content = "Plan: build the API."
+            elif "quality reviewer" in system:
+                content = "The API is ready."
+            else:
+                content = "Implement the API."
+            return {
+                "content": content,
+                "provider": agent["provider"],
+                "model": agent["model"],
+                "pricing_class": "free",
+            }
+
+        with patch.object(app, "discover_models", return_value=[]), patch.object(
+            app, "call_model_with_fallback", side_effect=routed_response
+        ):
+            app.run_task(created["id"])
+        with app.connect_db() as conn:
+            row = conn.execute("SELECT status,final FROM runs WHERE id=?", (created["id"],)).fetchone()
+        self.assertEqual(row["status"], "completed")
+        self.assertIn("ready", row["final"])
 
     def test_context_limit_retries_once_with_lower_output_and_preserves_messages(self):
         profile_id = self.create_agent("Context", provider="custom", model="context-free", pricing_class="free")
@@ -452,8 +614,8 @@ class WholyBackendTests(unittest.TestCase):
         self.assertIn("400", str(caught.exception))
 
     def test_autonomous_run_has_plan_contributions_peer_reviews_and_final(self):
-        agent_a = self.create_agent("Agent A")
-        agent_b = self.create_agent("Agent B")
+        agent_a = self.create_agent("Agent A", pricing_class="free")
+        agent_b = self.create_agent("Agent B", pricing_class="free")
         run_id = "test-run-autonomous"
         with app.connect_db() as conn:
             conn.execute(
@@ -487,7 +649,7 @@ class WholyBackendTests(unittest.TestCase):
         self.assertEqual(len(app.get_events(run_id, "final")), 1)
 
     def test_supervised_mode_waits_for_plan_approval(self):
-        agent_id = self.create_agent("Supervisor")
+        agent_id = self.create_agent("Supervisor", pricing_class="free", role="Project planning engineer")
         run_id = "test-run-supervised"
         with app.connect_db() as conn:
             conn.execute(
