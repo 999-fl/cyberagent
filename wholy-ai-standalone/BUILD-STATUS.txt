@@ -1,19 +1,15 @@
 Wholy AI Standalone 0.3.1
 
-Build target: standalone source in wholy-ai-standalone/.
-The unrelated CyberAgent Android source was not modified.
+Build target: standalone source in wholy-ai-standalone/. The Termux workflow runs this local web app in a browser; it is not packaged into the CyberAgent APK.
 
 Verified:
-- 22/22 backend regression tests pass, including mocked free-model fallback, quota cooldown and recovery, context preservation, free-only cost protection, paused-run resumption, and failed-catalog status.
-- Python backend compilation and dashboard inline JavaScript syntax checks pass.
-- Local HTTP smoke checks passed for health, routing defaults, provider catalog, agent creation/key redaction, model listing, usage endpoint, and UI serving.
-- Browser inspection confirmed the AUTO/free-only routing controls, provider/model configuration, and model-discovery failure details render.
-- SQLite migration, credential encryption/redaction, and persisted task recovery are covered by regression tests.
-- Termux service, installer, control and boot scripts pass shell syntax checks; Android-device installation and reboot behavior are not available in this environment.
+- 27/27 backend regression tests pass, including task relevance and tie ranking, verified-free eligibility, repeated silent fallback, all-model cooldown/resume, and AUTO runs with no selected agent IDs.
+- Python backend compilation and Python/shell syntax checks pass.
+- UI build-level check confirms both inline scripts are inside the document body, pass Node.js syntax checking, and the AUTO launch payload matches the backend task API.
+- Android build workflow `android.yml` checks out pull-request code, installs Gradle 8.9, and defines lint, debug APK, and checksum steps.
 
 Not verified:
-- No live hosted-provider completion: no provider credentials were available.
-- No live Ollama completion: Ollama was not running in the test environment.
-- Provider quota and free-tier behavior remains provider/account dependent; the integration paths were exercised with mocked provider responses.
-- Remote exposure and multi-user authentication are outside this local single-user release.
-- Android vendor battery policies can still stop background services; Termux:Boot and unrestricted battery use improve resilience but cannot guarantee an always-on process.
+- Android APK was not produced locally: Gradle 9.9.3 could not resolve the Android Gradle plugin in this environment. The current GitHub Actions run requires approval; no artifact link or APK checksum is available.
+- The last completed Android CI run on the base commit failed lint on a pre-existing missing-permission finding in `app/src/main/java/com/cyberagent/mobile/NetTools.kt`. The duplicate `android1.yml` workflow was removed because it fails immediately: the repository has no `gradlew`.
+- No standalone ZIP packaging script exists. `Wholy-AI-Standalone-0.2.0.zip` is a stale archive without the current Termux files (SHA-256: `f3bd909c8375b2c48768c4bcc0766497e9b966c68cb16b6836f1045c544eaf8b`); it was not presented as a current build artifact.
+- No live hosted-provider or Ollama completion was tested; provider behavior is covered by mocked responses. Android-device installation and vendor background-service behavior were not tested.
