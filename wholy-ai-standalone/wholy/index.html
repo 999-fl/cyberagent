@@ -50,3 +50,39 @@ async function loadHistory(){const runs=await api('/runs');$('#historyList').inn
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 api('/health').then(x=>$('#workspaceLabel').textContent=x.workspace.split('/').slice(-2).join('/')).catch(()=>toast('Backend not connected'));loadAgents().catch(e=>toast(e.message));
 </script></body></html>
+
+<style>
+/* Unified Wholy workspace: one scrollable page, no separate navigation destinations. */
+.app{display:block!important;min-height:100vh}.sidebar{display:none!important}
+main,.main,.content{width:100%;max-width:1180px;margin:0 auto}
+.section,.section:not(.active){display:block!important}
+.nav{display:none!important}
+#topTitle{display:none}
+#agentPicker{display:none!important}
+#selectedCount{display:none!important}
+#launch{min-width:220px}
+</style>
+<script>
+/* Automatic task routing is the default: the backend selects the most relevant
+   enabled agent(s) with an eligible free model. The roster remains editable below. */
+const unifiedLaunch = document.getElementById('launch');
+if (unifiedLaunch) {
+  unifiedLaunch.textContent = '▶  Find best free agent & run';
+  const oldLaunchHandler = unifiedLaunch.onclick;
+  unifiedLaunch.onclick = async () => {
+    const task = document.getElementById('task').value.trim();
+    if (!task) return toast('Describe the objective first');
+    unifiedLaunch.disabled = true;
+    unifiedLaunch.textContent = 'Selecting best free agent…';
+    try {
+      const r = await api('/tasks', {method:'POST', body:JSON.stringify({
+        task, agent_ids:[], mode:document.getElementById('mode').value,
+        context:document.getElementById('context').value,
+        peer_review:document.getElementById('peerReview').checked
+      })});
+      currentRun=r.id; watchRun(r.id);
+    } catch(e) { toast(e.message); }
+    finally { unifiedLaunch.disabled=false; unifiedLaunch.textContent='▶  Find best free agent & run'; }
+  };
+}
+</script>
