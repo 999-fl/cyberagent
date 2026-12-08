@@ -9,7 +9,7 @@ CyberAgent is an Android-native security assessment workspace for authorised, no
 - Safe validation modules for common accidental exposures. Results distinguish confirmed evidence, discovered surfaces and inconclusive checks.
 - Evidence and AI panels kept separate so provider output cannot be mistaken for collected evidence.
 - Android Keystore-backed provider credential storage.
-- Optional Termux interoperability is planned as an explicit, inspectable integration; the app does not assume root, Termux, package availability or privileged networking.
+- The separate Wholy AI standalone project includes a Termux service workflow. It runs its local web UI in a browser and is not packaged into the CyberAgent APK.
 
 ## Safety and platform limits
 

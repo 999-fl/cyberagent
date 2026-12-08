@@ -45,11 +45,11 @@ Use the provider's actual model ID. OpenAI GPT-6-family models use `max_completi
 
 ## Automatic model routing and cost protection
 
-The **Agents → Auto Model Routing & Cost Protection** panel defaults to **AUTO** and **Free models only**. In AUTO, Wholy discovers configured provider catalogs and considers models from enabled agent profiles while preserving the selected agent's name, role, instructions and complete request context. The preferred model is tried first; provider priority, prior success counts and recent selections order fallbacks. Each successful response and fallback is recorded in that agent's task timeline with the actual provider and model returned by the API.
+The unified workspace defaults to **AUTO** and **Free models only**. Enter a task and Wholy ranks the enabled agent roster by role/task relevance, excludes modality-only agents (such as TTS, poetry, image-only or music agents) unless the task explicitly requests that modality, and checks that a suitable free model is available. It chooses a focused team of up to three relevant agents. Model selection then considers provider priority, prior success/failure history and recent selections while preserving the selected agent's name, role, instructions and complete request context. If you explicitly choose agents, that selection is respected.
 
 Models are only considered free when the provider exposes zero prompt and completion prices, the model uses OpenRouter's `:free` suffix or `openrouter/free`, the model is local Ollama, or the user explicitly classifies a configured model's allowance as free. A provider with free trial credits is **not** automatically treated as free. OpenRouter free models still have account rate/usage limits; they are not unlimited. AUTO caches model catalogs for 15 minutes and refreshes them on demand in the dashboard.
 
-Rate-limit responses use `Retry-After`, provider reset headers and explicit daily/monthly quota messages where present. Authentication and endpoint errors are held until configuration changes; network, service and generic rate-limit failures receive bounded cooldowns. Tasks wait in `waiting_for_models` when all eligible models are temporarily unavailable, then resume after an eligible model's cooldown expires. Permanently blocked authentication or endpoint errors are reported rather than retried continuously.
+Rate-limit responses use `Retry-After`, provider reset headers and explicit daily/monthly quota messages where present. Authentication and endpoint errors are held until configuration changes; network, service and generic rate-limit failures receive bounded cooldowns. Wholy silently tries the next eligible free model after a failure instead of interrupting the task with per-model fallback messages. Tasks wait in `waiting_for_models` only when all eligible models are temporarily unavailable, then resume after an eligible model's cooldown expires. Permanently blocked authentication or endpoint errors are reported rather than retried continuously.
 
 Paid calls are disabled by default. Turning off **Free models only** does not itself authorize paid calls: the separate **Explicitly allow paid models** option, a positive monthly spending cap, and known per-token pricing are all required. The cap reserves a conservative pre-call cost estimate and accounts for reported usage where available. Models with unknown prices remain excluded from automatic paid routing. Wholy never buys credits. OpenRouter account usage can be refreshed from its supported credits/key endpoints; other provider rate-limit headers are displayed when the provider returns them.
 
@@ -59,7 +59,7 @@ Microsoft Copilot is not represented as a direct personal-Copilot API integratio
 
 ## Agent workflow
 
-1. The first selected agent creates a plan.
+1. AUTO selects the most relevant eligible free agent as lead; the lead creates a plan.
 2. Selected specialist agents independently contribute.
 3. When enabled, each selected agent peer-reviews the other agents' contributions.
 4. The lead agent consolidates the contributions and reviews.

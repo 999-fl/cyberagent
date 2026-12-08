@@ -49,4 +49,41 @@ async function loadRun(id){try{const d=await api('/runs/'+id);const r=d.run;$('#
 async function loadHistory(){const runs=await api('/runs');$('#historyList').innerHTML=runs.length?runs.map(r=>`<div class="runitem" data-run="${r.id}"><div class="toolbar"><strong>${esc(r.title)}</strong><span class="status">${esc(r.status)}</span></div><small class="muted">${new Date(r.created).toLocaleString()}</small></div>`).join(''):'<div class="empty">No previous runs.</div>';document.querySelectorAll('[data-run]').forEach(x=>x.onclick=()=>{page('command');currentRun=x.dataset.run;watchRun(currentRun)})}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 api('/health').then(x=>$('#workspaceLabel').textContent=x.workspace.split('/').slice(-2).join('/')).catch(()=>toast('Backend not connected'));loadAgents().catch(e=>toast(e.message));
-</script></body></html>
+</script>
+<style>
+/* Unified Wholy workspace: one scrollable page, no separate navigation destinations. */
+.app{display:block!important;min-height:100vh}.sidebar{display:none!important}
+main,.main,.content{width:100%;max-width:1180px;margin:0 auto}
+.section,.section:not(.active){display:block!important}
+.nav{display:none!important}
+#topTitle{display:none}
+#agentPicker{display:none!important}
+#selectedCount{display:none!important}
+#launch{min-width:220px}
+</style>
+<script>
+/* Automatic task routing is the default: the backend selects the most relevant
+   enabled agent(s) with an eligible free model. The roster remains editable below. */
+const unifiedLaunch = document.getElementById('launch');
+if (unifiedLaunch) {
+  unifiedLaunch.textContent = '▶  Find best free agent & run';
+  const oldLaunchHandler = unifiedLaunch.onclick;
+  unifiedLaunch.onclick = async () => {
+    const task = document.getElementById('task').value.trim();
+    if (!task) return toast('Describe the objective first');
+    unifiedLaunch.disabled = true;
+    unifiedLaunch.textContent = 'Selecting best free agent…';
+    try {
+      const r = await api('/tasks', {method:'POST', body:JSON.stringify({
+        task, agent_ids:[], mode:document.getElementById('mode').value,
+        context:document.getElementById('context').value,
+        peer_review:document.getElementById('peerReview').checked
+      })});
+      currentRun=r.id; watchRun(r.id);
+    } catch(e) { toast(e.message); }
+    finally { unifiedLaunch.disabled=false; unifiedLaunch.textContent='▶  Find best free agent & run'; }
+  };
+}
+if (typeof loadHistory === 'function') loadHistory().catch(() => {});
+</script>
+</body></html>
