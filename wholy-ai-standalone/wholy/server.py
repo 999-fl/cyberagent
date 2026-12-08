@@ -847,6 +847,8 @@ def _candidate_profiles(agent: dict[str, Any], settings: dict[str, Any]) -> list
             candidate.update({"preferred_by": profile["id"], "model": model, "pricing_class": cost_class})
             candidate["_input_price"] = input_price
             candidate["_output_price"] = output_price
+            candidate["_success_count"] = int(health.get("success_count", 0) or 0)
+            candidate["_failure_count"] = int(health.get("failure_count", 0) or 0)
             # Keep each agent's configured endpoint and key isolated; only the connection changes.
             preferred_penalty = 0 if (
                 profile["id"] == target_id and model == agent["model"] and health.get("success_count", 0) == 0
@@ -1074,7 +1076,17 @@ def select_task_agents(task: str, requested_ids: list[str] | None = None) -> lis
         # and the recovery scheduler will resume only when a model is actually available.
         # Agents with a clearly relevant role outrank generic profiles; tie-break on free-model health.
         best_model = eligible[0]
-        score += min(12, int(best_model.get("success_count", 0)) * 2)
+        score += min(12, int(best_model.get("_success_count", 0)) * 2)
+        score -= min(8, int(best_model.get("_failure_count", 0)))
+        model_hint = str(best_model.get("model") or "").lower()
+        if any(term in model_hint for term in ("reason", "r1", "thinking", "qwq", "o1", "o3")) and any(
+            term in task.lower() for term in ("reason", "analyse", "analyze", "architecture", "complex", "debug", "design")
+        ):
+            score += 8
+        if any(term in model_hint for term in ("coder", "code")) and any(
+            term in task.lower() for term in ("code", "coding", "program", "debug", "software")
+        ):
+            score += 8
         score += 2 if best_model.get("pricing_class") == "free" else 0
         ranked.append((score, agent))
     ranked.sort(key=lambda item: item[0], reverse=True)
