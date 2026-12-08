@@ -49,8 +49,7 @@ async function loadRun(id){try{const d=await api('/runs/'+id);const r=d.run;$('#
 async function loadHistory(){const runs=await api('/runs');$('#historyList').innerHTML=runs.length?runs.map(r=>`<div class="runitem" data-run="${r.id}"><div class="toolbar"><strong>${esc(r.title)}</strong><span class="status">${esc(r.status)}</span></div><small class="muted">${new Date(r.created).toLocaleString()}</small></div>`).join(''):'<div class="empty">No previous runs.</div>';document.querySelectorAll('[data-run]').forEach(x=>x.onclick=()=>{page('command');currentRun=x.dataset.run;watchRun(currentRun)})}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 api('/health').then(x=>$('#workspaceLabel').textContent=x.workspace.split('/').slice(-2).join('/')).catch(()=>toast('Backend not connected'));loadAgents().catch(e=>toast(e.message));
-</script></body></html>
-
+</script>
 <style>
 /* Unified Wholy workspace: one scrollable page, no separate navigation destinations. */
 .app{display:block!important;min-height:100vh}.sidebar{display:none!important}
@@ -87,3 +86,4 @@ if (unifiedLaunch) {
 }
 if (typeof loadHistory === 'function') loadHistory().catch(() => {});
 </script>
+</body></html>
