@@ -85,4 +85,5 @@ if (unifiedLaunch) {
     finally { unifiedLaunch.disabled=false; unifiedLaunch.textContent='▶  Find best free agent & run'; }
   };
 }
+if (typeof loadHistory === 'function') loadHistory().catch(() => {});
 </script>
