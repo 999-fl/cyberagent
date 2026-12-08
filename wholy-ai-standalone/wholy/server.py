@@ -1006,11 +1006,11 @@ def _task_agent_score(agent: dict[str, Any], task: str) -> int:
     role_text = " ".join(str(agent.get(key) or "") for key in ("name", "role", "instructions")).lower()
     task_text = task.lower()
     specialist_groups = {
-        "tts": ("tts", "text to speech", "voice synthesis", "speech synthesis", "voice generation", "speech generator"),
+        "tts": ("tts", "text to speech", "text-to-speech", "voice-only", "voice synthesis", "speech synthesis", "voice generation", "speech generator"),
         "poetry": ("poem", "poetry", "verse", "rhyme"),
-        "image": ("image-only", "image generation", "image generator", "image specialist", "vision-only", "draw", "illustration", "visual art"),
-        "audio": ("audio transcription", "transcription", "speech recognition", "audio analysis"),
-        "music": ("music-only", "music generation", "music generator", "music composition", "songwriting", "compose music", "musical"),
+        "image": ("image-only", "image only", "image generation", "image generator", "image specialist", "vision-only", "draw", "illustration", "visual art"),
+        "audio": ("audio-only", "audio specialist", "audio transcription", "transcription", "speech recognition", "audio analysis"),
+        "music": ("music-only", "music only", "music generation", "music generator", "music composition", "songwriting", "compose music", "musical"),
     }
     intent_terms = {
         "tts": ("tts", "text to speech", "voice", "spoken audio", "speak aloud"),

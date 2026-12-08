@@ -147,6 +147,31 @@ class WholyBackendTests(unittest.TestCase):
         self.assertEqual([agent["id"] for agent in first], expected)
         self.assertEqual([agent["id"] for agent in second], expected)
 
+    def test_task_agent_ranking_uses_observed_model_success_and_failure(self):
+        successful_id = self.create_agent(
+            "Experienced", provider="custom", model="shared-free",
+            pricing_class="free", role="Software coding engineer",
+        )
+        failed_id = self.create_agent(
+            "Unreliable", provider="custom", model="shared-free",
+            pricing_class="free", role="Software coding engineer",
+        )
+        health = {
+            successful_id: {"_success_count": 3, "_failure_count": 0},
+            failed_id: {"_success_count": 0, "_failure_count": 2},
+        }
+
+        def candidate_for(agent, _settings):
+            return [{
+                "pricing_class": "free",
+                "model": "shared-free",
+                **health[agent["id"]],
+            }]
+
+        with patch.object(app, "_candidate_profiles", side_effect=candidate_for):
+            selected = app.select_task_agents("Write software code")
+        self.assertEqual(selected[0]["id"], successful_id)
+
     def test_health_and_provider_catalog(self):
         status, health = self.request("/api/health")
         self.assertEqual(status, 200)
