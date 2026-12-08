@@ -972,8 +972,8 @@ def call_model_with_fallback(
             errors.append(f"{candidate['provider']}/{model}: {exc}")
             if isinstance(exc, ProviderError) and exc.retry_at:
                 retry_times.append(exc.retry_at)
-            if run_id:
-                log_event(run_id, agent["name"], "fallback", f"{candidate['provider']} / {model} unavailable ({getattr(exc, 'category', 'error')}); trying the next eligible model.")
+            # Failover is intentionally silent in the user timeline. Keep trying every
+            # eligible free candidate; only the model that succeeds is surfaced.
     if retry_times:
         retry_at = min(retry_times)
         raise NoEligibleModelsError(
@@ -997,6 +997,93 @@ def update_run(run_id: str, status: str, final: str | None = None, approval_stag
             conn.execute("UPDATE runs SET status=?,updated=?,final=?,approval_stage=COALESCE(?,approval_stage) WHERE id=?", (status, utc_now(), final, approval_stage, run_id))
 
 
+
+
+def _task_agent_score(agent: dict[str, Any], task: str) -> int:
+    """Conservative task/role relevance score; modality-only agents are opt-in by task intent."""
+    role_text = " ".join(str(agent.get(key) or "") for key in ("name", "role", "instructions")).lower()
+    task_text = task.lower()
+    specialist_groups = {
+        "tts": ("tts", "text to speech", "voice synthesis", "speech synthesis"),
+        "poetry": ("poem", "poetry", "verse", "rhyme"),
+        "image": ("image generation", "draw", "illustration", "visual art", "generate an image"),
+        "audio": ("audio transcription", "transcription", "speech recognition", "audio analysis"),
+        "music": ("music composition", "songwriting", "compose music", "musical"),
+    }
+    intent_terms = {
+        "tts": ("tts", "text to speech", "voice", "spoken audio", "speak aloud"),
+        "poetry": ("poem", "poetry", "verse", "rhyme", "sonnet"),
+        "image": ("image", "picture", "illustration", "draw", "visual design"),
+        "audio": ("audio", "transcribe", "transcription", "speech recognition", "recording"),
+        "music": ("music", "song", "lyrics", "compose", "melody"),
+    }
+    for group, labels in specialist_groups.items():
+        if any(label in role_text for label in labels):
+            if not any(term in task_text for term in intent_terms[group]):
+                return -10000
+    tokens = set(re.findall(r"[a-z0-9+#.-]{3,}", task_text))
+    role_tokens = set(re.findall(r"[a-z0-9+#.-]{3,}", role_text))
+    score = len(tokens & role_tokens) * 5
+    task_domains = {
+        "coding": ("code", "coding", "program", "software", "debug", "script", "repository", "api"),
+        "research": ("research", "investigate", "compare", "sources", "evidence", "current", "findings"),
+        "reasoning": ("reason", "analyse", "analyze", "architecture", "design", "plan", "strategy", "complex"),
+        "review": ("review", "audit", "verify", "critique", "test", "validate", "security"),
+        "writing": ("write", "draft", "document", "explain", "summarise", "summarize"),
+        "data": ("data", "dataset", "statistics", "spreadsheet", "sql", "database"),
+    }
+    for domain, terms in task_domains.items():
+        if any(term in task_text for term in terms):
+            if domain in role_text:
+                score += 18
+    model_hint = str(agent.get("model") or "").lower()
+    if any(term in model_hint for term in ("reason", "r1", "thinking", "qwq", "o1", "o3")):
+        score += 8
+    if any(term in model_hint for term in ("instruct", "chat", "coder")):
+        score += 3
+    return score
+
+
+def select_task_agents(task: str, requested_ids: list[str] | None = None) -> list[dict[str, Any]]:
+    """Choose only relevant, enabled agents with at least one currently eligible free model."""
+    with connect_db() as conn:
+        if requested_ids:
+            placeholders = ",".join("?" for _ in requested_ids)
+            pool = [dict(row) for row in conn.execute(
+                f"SELECT * FROM agents WHERE enabled=1 AND id IN ({placeholders})", requested_ids
+            ).fetchall()]
+        else:
+            pool = [dict(row) for row in conn.execute(
+                "SELECT * FROM agents WHERE enabled=1 ORDER BY created"
+            ).fetchall()]
+    settings = routing_settings()
+    settings["free_only"] = True
+    settings["allow_paid"] = False
+    ranked = []
+    for agent in pool:
+        score = _task_agent_score(agent, task)
+        if score < 0:
+            continue
+        try:
+            eligible = _candidate_profiles(agent, settings)
+        except Exception:
+            eligible = []
+        if not eligible:
+            continue
+        # Agents with a clearly relevant role outrank generic profiles; tie-break on free-model health.
+        best_model = eligible[0]
+        score += min(12, int(best_model.get("success_count", 0)) * 2)
+        score += 2 if best_model.get("pricing_class") == "free" else 0
+        ranked.append((score, agent))
+    ranked.sort(key=lambda item: item[0], reverse=True)
+    if not ranked:
+        raise RuntimeError("No relevant agent currently has an eligible free model. Add or enable an LLM agent with a suitable role and a verified free model.")
+    # Keep collaboration focused: one lead plus at most two genuinely relevant specialists.
+    threshold = max(1, ranked[0][0] - 12)
+    chosen = [agent for score, agent in ranked if score >= threshold][:3]
+    return chosen
+
+
 def run_task(run_id: str) -> None:
     """Execute or resume a run, reusing successful stages already recorded in SQLite."""
     try:
@@ -1013,8 +1100,12 @@ def run_task(run_id: str) -> None:
             agents = [dict(row) for row in conn.execute(
                 "SELECT * FROM agents WHERE enabled=1 AND id IN (%s)" % ",".join("?" * len(agent_ids)), agent_ids
             ).fetchall()] if agent_ids else []
+        # An empty agent list means AUTO: rank the enabled roster against the task,
+        # excluding irrelevant modality-only agents and profiles without free models.
         if not agents:
-            raise RuntimeError("No enabled selected agents are available. Configure or re-enable at least one agent.")
+            agents = select_task_agents(task, agent_ids or None)
+        if not agents:
+            raise RuntimeError("No suitable free agent is available for this task.")
         if len(agents) > MAX_AGENTS_PER_RUN:
             raise RuntimeError(f"A run can include at most {MAX_AGENTS_PER_RUN} agents.")
         update_run(run_id, "running")
@@ -1177,14 +1268,23 @@ def resume_waiting_runs() -> None:
     """Requeue paused runs only after a currently eligible model can be selected."""
     settings = routing_settings()
     with connect_db() as conn:
-        rows = conn.execute("SELECT id,agent_ids FROM runs WHERE status='waiting_for_models' ORDER BY created").fetchall()
+        rows = conn.execute("SELECT id,agent_ids,task FROM runs WHERE status='waiting_for_models' ORDER BY created").fetchall()
     for row in rows:
         agent_ids = json.loads(row["agent_ids"] or "[]")
         with connect_db() as conn:
             agents = [dict(item) for item in conn.execute(
                 "SELECT * FROM agents WHERE enabled=1 AND id IN (%s)" % ",".join("?" * len(agent_ids)), agent_ids
-            ).fetchall()] if agent_ids else []
-        if not any(_candidate_profiles(agent, settings) for agent in agents):
+            ).fetchall()] if agent_ids else [dict(item) for item in conn.execute(
+                "SELECT * FROM agents WHERE enabled=1"
+            ).fetchall()]
+        if agent_ids:
+            eligible = any(_candidate_profiles(agent, settings) for agent in agents)
+        else:
+            try:
+                eligible = bool(select_task_agents(row["task"], None))
+            except Exception:
+                eligible = False
+        if not eligible:
             continue
         with DB_LOCK, connect_db() as conn:
             cursor = conn.execute(
@@ -1485,8 +1585,8 @@ class Handler(BaseHTTPRequestHandler):
             agent_ids = data.get("agent_ids") or []
             if not task:
                 return self.send_json({"error": "Describe the objective first."}, 400)
-            if not isinstance(agent_ids, list) or not agent_ids or len(agent_ids) > MAX_AGENTS_PER_RUN or not all(isinstance(x, str) for x in agent_ids):
-                return self.send_json({"error": f"Select between 1 and {MAX_AGENTS_PER_RUN} agents."}, 400)
+            if not isinstance(agent_ids, list) or len(agent_ids) > MAX_AGENTS_PER_RUN or not all(isinstance(x, str) for x in agent_ids):
+                return self.send_json({"error": f"Choose AUTO or select up to {MAX_AGENTS_PER_RUN} agents."}, 400)
             mode = str(data.get("mode") or "autonomous")
             if mode not in {"autonomous", "supervised", "hybrid"}:
                 return self.send_json({"error": "Execution mode must be autonomous, supervised or hybrid."}, 400)
